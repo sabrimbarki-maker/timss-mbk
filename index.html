@@ -272,7 +272,7 @@
 
         <div id="examQuestionsContainer" class="space-y-4"></div>
 
-        <button type="button" onclick="submitStudentExam(false)" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow transition">
+        <button id="examPrimaryBtn" type="button" onclick="onExamPrimaryAction()" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow transition">
           حفظ وإرسال الاختبار (والانتقال للاستبيان)
         </button>
       </div>
@@ -670,6 +670,19 @@
               <label class="block text-xs font-bold text-slate-600 mb-1">تصفية المتابعة والنتائج حسب الشعبة</label>
               <select id="monitorClassFilter" onchange="renderOverviewAndReports()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white font-bold"></select>
             </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">الفترة الزمنية</label>
+              <select id="worksPeriodSelect" onchange="setWorksPeriod(this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white font-bold">
+                <option value="today">اليوم</option>
+                <option value="7">آخر ٧ أيام</option>
+                <option value="14">آخر ١٤ يوماً</option>
+                <option value="all" id="worksPeriodAllOpt">الكل بما فيه القديم (للمديرين)</option>
+              </select>
+              <div class="flex items-center gap-2 mt-1.5">
+                <button type="button" onclick="loadWorks(true)" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold">تحديث الآن</button>
+                <span id="worksLoadStatus" class="text-[11px] text-slate-500 font-bold"></span>
+              </div>
+            </div>
         </div></div>
         <!-- RESULTS TABLE & PRINTABLE STUDENT REPORTS -->
         <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
@@ -1058,12 +1071,14 @@
   </footer>
 
   <script>
-    const STORAGE_KEY = "TIMSS_MBK_LOCAL_STATE_V1";
-    const VAULT_STORAGE_KEY = "TIMSS_MBK_SECURE_VAULT_V1";
-    const STAFF_SESSION_KEY = "TIMSS_MBK_STAFF_SESSION_V1";
-    const FB_CONFIG_KEY = "TIMSS_MBK_FIREBASE_CONFIG_V1";
-    const OWNER_PORTRAIT_KEY = "TIMSS_MBK_OWNER_PORTRAIT_V1";
-    const ROOT_DOC_PATH = ["artifacts", "mbk-math-platform-oman"];
+    const TEST_MODE = /[?&]test=1(&|$)/.test(location.search);
+    const KSUF = TEST_MODE ? "_TEST" : "";
+    const STORAGE_KEY = "TIMSS_MBK_LOCAL_STATE_V1" + KSUF;
+    const VAULT_STORAGE_KEY = "TIMSS_MBK_SECURE_VAULT_V1" + KSUF;
+    const STAFF_SESSION_KEY = "TIMSS_MBK_STAFF_SESSION_V1" + KSUF;
+    const FB_CONFIG_KEY = "TIMSS_MBK_FIREBASE_CONFIG_V1" + KSUF;
+    const OWNER_PORTRAIT_KEY = "TIMSS_MBK_OWNER_PORTRAIT_V1" + KSUF;
+    const ROOT_DOC_PATH = TEST_MODE ? ["artifacts", "mbk-math-platform-oman-TEST"] : ["artifacts", "mbk-math-platform-oman"];
     const VAULT_PEPPER = "TIMSS_MBK_OMAN_SHIELD_2026_#9X!";
     const OWNER_RECOVERY_KEY_HASH = "30e77e03df6e0b39e519d3997149985a811f6b6472c5e921b3b75f9f6d2e4c9a";
 
@@ -1141,6 +1156,22 @@
     let defaultPinHashes = {};
     let secureVault = loadSecureVault();
     let failedStaffAttempts = { count: 0, lockedUntil: 0 };
+    const LOCKS_KEY = "TIMSS_MBK_LOCKS_V1" + KSUF;
+    let failedByMember = (() => { try { return JSON.parse(localStorage.getItem(LOCKS_KEY) || "{}"); } catch (_) { return {}; } })();
+    function saveLocks() { try { localStorage.setItem(LOCKS_KEY, JSON.stringify(failedByMember)); } catch (_) {} }
+    function lockRemainingSecs(id) {
+      const o = failedByMember[id];
+      return o && o.lockedUntil > Date.now() ? Math.ceil((o.lockedUntil - Date.now()) / 1000) : 0;
+    }
+    function noteMemberFail(id) {
+      const k = id || "_";
+      const o = failedByMember[k] || { count: 0, lockedUntil: 0 };
+      o.count += 1;
+      if (o.count >= 5) { o.lockedUntil = Date.now() + 60000; o.count = 0; }
+      failedByMember[k] = o;
+      saveLocks();
+    }
+    function clearMemberFail(id) { delete failedByMember[id]; saveLocks(); }
     let pendingRecoveryMemberId = null;
 
     function persistStaffSessionSnapshot(userObj) {
@@ -1257,6 +1288,7 @@
         pinLockedCustom: Boolean(member.pinLockedCustom || ts > 0),
         recoveryCodeHash: member.recoveryCodeHash || "",
         delegatedLiveMonitor: member.roleType === "owner_master" ? false : Boolean(member.delegatedLiveMonitor),
+        subject: member.subject === "الرياضيات" || member.subject === "العلوم" ? member.subject : "",
         status: member.roleType === "owner_master" ? "active" : (member.status || "active")
       };
     }
@@ -1328,6 +1360,7 @@
             name: member.name,
             roleTitle: member.roleTitle || "عضو لجنة",
             roleType: member.roleType || "staff_member",
+            subject: member.subject || "",
             pinHash: resolvedHash,
             pinUpdatedAt: finalTs,
             pinLockedCustom: Boolean(vaultEntry?.pinLockedCustom || member.pinLockedCustom || finalTs > 0),
@@ -1348,7 +1381,8 @@
         author: "اللجنة التربوية",
         authorRole: "إعداد مشترك",
         isFixed: true,
-        durationMinutes: 25,
+        durationMinutes: 30,
+        sectionMinutes: 15,
         description: "النموذج الأساسي المعتمد لمحاكاة اختبارات TIMSS الدولية (٤٠ درجة: ٢٠ رياضيات + ٢٠ علوم)",
         questions: [
           {
@@ -1509,6 +1543,8 @@
           result.push({
             ...canonicalDefault,
             ...ex,
+            durationMinutes: canonicalDefault.durationMinutes,
+            sectionMinutes: canonicalDefault.sectionMinutes,
             isFixed: true,
             questions: hasCompleteQuestions ? ex.questions : canonicalDefault.questions
           });
@@ -1564,7 +1600,9 @@
         parentSurveys: Array.isArray(parsed.parentSurveys) ? parsed.parentSurveys : [],
         changeLog: Array.isArray(parsed.changeLog) ? parsed.changeLog : [],
         sessions: parsed.sessions && typeof parsed.sessions === "object" ? parsed.sessions : {},
-        presence: parsed.presence && typeof parsed.presence === "object" ? parsed.presence : {}
+        presence: parsed.presence && typeof parsed.presence === "object" ? parsed.presence : {},
+        stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
+        rostersAt: Number(parsed.rostersAt || 0)
       };
     }
 
@@ -1607,7 +1645,7 @@
         }
         db = firebase.firestore();
         updateSyncBadge(true);
-        subscribeFirestoreCollections();
+        bootCloudPublic();
       } catch (_) {
         updateSyncBadge(false);
       }
@@ -1657,110 +1695,512 @@
       return db.collection(ROOT_DOC_PATH[0]).doc(ROOT_DOC_PATH[1]);
     }
 
-    function subscribeFirestoreCollections() {
+    /* ============ طبقة السحابة الموفّرة للحصة (Quota-safe) ============ */
+    const SESSION_WINDOW_MS = 2 * 86400000;
+    let liveUnsubs = [];
+    let entriesBySession = {};
+    let entryUnsubs = {};
+    let sessionQueryParts = {};
+    let studentSessUnsub = null;
+    let studentHbTimer = null;
+    let worksState = { period: "today", loadedAt: 0, loading: false, timer: null };
+
+    function safeKey(s) { return String(s || "").replace(/[^\w؀-ۿ]+/g, "_"); }
+    function entryId(sessId, cls, name) { return `${sessId}__${safeKey(cls)}__${safeKey(name)}`; }
+    function fvInc(n) { return firebase.firestore.FieldValue.increment(n); }
+    function isQuotaErr(e) { return !!e && (e.code === "resource-exhausted" || /quota/i.test(String(e.message || ""))); }
+    function quotaIsBlocked() {
+      if (!window.quotaBlocked) return false;
+      if (Date.now() - Number(window.quotaBlockedAt || 0) > 10 * 60000) { window.quotaBlocked = false; return false; }
+      return true;
+    }
+    function noteQuota(e) {
+      if (!isQuotaErr(e)) return;
+      window.quotaBlocked = true;
+      window.quotaBlockedAt = Date.now();
+      if (!window._quotaToastAt || Date.now() - window._quotaToastAt > 60000) {
+        window._quotaToastAt = Date.now();
+        showToast("بلغت السحابة حدّها اليومي؛ تُحفظ البيانات محلياً وتُرسل تلقائياً عند توفّر الحصة", "error");
+      }
+    }
+    function startOfTodayMs() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+    function periodStartMs(p) {
+      if (p === "all") return 0;
+      if (p === "14") return startOfTodayMs() - 13 * 86400000;
+      if (p === "7") return startOfTodayMs() - 6 * 86400000;
+      return startOfTodayMs();
+    }
+    function chunk10(arr) { const o = []; for (let i = 0; i < arr.length; i += 10) o.push(arr.slice(i, i + 10)); return o; }
+    function pad13(n) { return String(Math.max(0, Math.floor(n))).padStart(13, "0"); }
+
+    function addUnsub(fn) { liveUnsubs.push(fn); }
+    function detachAllListeners() {
+      liveUnsubs.forEach((f) => { try { f(); } catch (_) {} });
+      liveUnsubs = [];
+      entriesBySession = {};
+      entryUnsubs = {};
+      sessionQueryParts = {};
+      if (worksState.timer) { clearInterval(worksState.timer); worksState.timer = null; }
+    }
+
+    /* ---- قراءات لمرة واحدة (بوابة الدخول) ---- */
+    async function cloudGetRosters(force) {
+      if (!db) return;
+      const fresh = Date.now() - Number(appState.rostersAt || 0) < 6 * 3600000;
+      if (fresh && !force) return;
+      try {
+        const qs = await rootRef().collection("timss_rosters").get();
+        if (!qs.empty) {
+          const next = {};
+          qs.forEach((doc) => { const d = doc.data(); if (d?.className) next[d.className] = Array.isArray(d.students) ? d.students : []; });
+          appState.rosters = next;
+          appState.rostersAt = Date.now();
+          saveLocalState();
+          populateClassDropdowns();
+          renderClassesAndRosterUI();
+        }
+      } catch (e) { noteQuota(e); }
+    }
+
+    async function cloudGetExams() {
       if (!db) return;
       try {
-        rootRef().collection("timss_meta").doc("config").onSnapshot((snap) => {
-          if (snap.exists && snap.data()?.settings) {
-            const cloudSettings = snap.data().settings;
-            const localIsNewer = Number(appState.settings?.updatedAt || 0) > Number(cloudSettings?.updatedAt || 0);
-            if (!localIsNewer) {
-              appState.settings = {
-                ...appState.settings,
-                ...cloudSettings,
-                updatedAt: Number(cloudSettings.updatedAt || Date.now())
-              };
-              saveLocalState();
-              refreshAllUI();
-            }
-          }
-        }, () => {});
+        const qs = await rootRef().collection("timss_exams").get();
+        if (!qs.empty) {
+          const list = [];
+          qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
+          appState.exams = normalizeExamsCollection(list);
+          saveLocalState();
+          renderExamsBankUI();
+        }
+      } catch (e) { noteQuota(e); }
+    }
 
-        rootRef().collection("timss_rosters").onSnapshot((qs) => {
-          if (!qs.empty) {
-            const nextRosters = {};
-            qs.forEach((doc) => {
-              const d = doc.data();
-              if (d?.className) nextRosters[d.className] = Array.isArray(d.students) ? d.students : [];
-            });
-            appState.rosters = nextRosters;
+    async function cloudGetExamById(id) {
+      if (!db || !id) return;
+      try {
+        const d = await rootRef().collection("timss_exams").doc(id).get();
+        if (d.exists) {
+          const others = appState.exams.filter((x) => x.id !== id);
+          appState.exams = normalizeExamsCollection([...others, { id: d.id, ...d.data() }]);
+          saveLocalState();
+        }
+      } catch (e) { noteQuota(e); }
+    }
+
+    async function cloudGetMeta() {
+      if (!db) return;
+      try {
+        const snap = await rootRef().collection("timss_meta").doc("config").get();
+        if (snap.exists && snap.data()?.settings) {
+          const cs = snap.data().settings;
+          if (!(Number(appState.settings?.updatedAt || 0) > Number(cs?.updatedAt || 0))) {
+            appState.settings = { ...appState.settings, ...cs, updatedAt: Number(cs.updatedAt || Date.now()) };
             saveLocalState();
-            refreshAllUI();
           }
-        }, () => {});
+        }
+      } catch (e) { noteQuota(e); }
+    }
 
-        rootRef().collection("timss_staff").onSnapshot((qs) => {
-          window.staffCloudReady = true;
-          const list = [];
-          qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
-          const normalized = normalizeStaffCollection(list);
-          appState.staff = normalized;
-          saveLocalState();
-          populateStaffDropdown();
-          renderOwnerStaffTable();
-          renderStaffManagementPanel();
-          renderOverviewAndReports();
-
-          const existingIds = new Set(list.map((m) => m.id));
-          normalized.forEach((m) => {
-            if (!existingIds.has(m.id)) {
-              rootRef().collection("timss_staff").doc(m.id).set(sanitizePublicStaffRecord(m), { merge: true }).catch(() => {});
-            }
-          });
-        }, () => {});
-
-        rootRef().collection("timss_exams").onSnapshot((qs) => {
-          if (!qs.empty) {
-            const list = [];
-            qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
-            appState.exams = normalizeExamsCollection(list);
-            saveLocalState();
-            refreshAllUI();
+    function reconcileVaultWithCloud(list) {
+      let changed = false;
+      (list || []).forEach((c) => {
+        if (!c || !c.id) return;
+        const cloudCustom = Boolean(c.pinLockedCustom || Number(c.pinUpdatedAt || 0) > 0);
+        const v = secureVault[c.id];
+        if (cloudCustom) {
+          if (c.pinHash && (!v || v.pinHash !== c.pinHash || !v.pinLockedCustom)) {
+            secureVault[c.id] = { pinHash: c.pinHash, updatedAt: Math.max(Number(c.pinUpdatedAt || 0), 1), pinLockedCustom: true, clearedDefaultAt: Number(c.clearedDefaultAt || c.pinUpdatedAt || 1) };
+            changed = true;
           }
-        }, () => {});
+        } else if (v && (v.pinLockedCustom || Number(v.updatedAt || 0) > 0)) {
+          delete secureVault[c.id];
+          changed = true;
+        }
+      });
+      if (changed) saveSecureVault();
+      return changed;
+    }
 
-        rootRef().collection("timss_submissions").onSnapshot((qs) => {
-          const list = [];
-          qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
-          appState.submissions = list;
-          saveLocalState();
-          renderOverviewAndReports();
-        }, () => {});
+    async function cloudGetStaff() {
+      if (!db) return;
+      try {
+        const qs = await rootRef().collection("timss_staff").get();
+        const list = [];
+        qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
+        reconcileVaultWithCloud(list);
+        const normalized = normalizeStaffCollection(list);
+        appState.staff = normalized;
+        window.staffCloudReady = true;
+        saveLocalState();
+        populateStaffDropdown();
+        renderOwnerStaffTable();
+        renderStaffManagementPanel();
+        const existing = new Set(list.map((m) => m.id));
+        normalized.forEach((m) => {
+          if (!existing.has(m.id)) rootRef().collection("timss_staff").doc(m.id).set(sanitizePublicStaffRecord(m), { merge: true }).catch(() => {});
+        });
+        if (currentUser?.role === "staff") {
+          const me = appState.staff.find((x) => x.id === currentUser.id);
+          if (!me || (me.roleType !== "owner_master" && me.status !== "active")) {
+            showToast("تم إيقاف هذا الحساب أو حذفه من إدارة المنصة", "error");
+            logoutCurrentUser();
+            return;
+          }
+          currentUser.roleType = me.roleType; currentUser.delegatedLiveMonitor = Boolean(me.delegatedLiveMonitor);
+        }
+      } catch (e) { noteQuota(e); }
+    }
 
-        rootRef().collection("timss_parent_surveys").onSnapshot((qs) => {
-          const list = [];
-          qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
-          appState.parentSurveys = list;
-          saveLocalState();
-          renderOverviewAndReports();
-        }, () => {});
+    async function fetchCloudMember(id) {
+      if (!db) return { ok: true, data: null, offline: true };
+      try {
+        const d = await rootRef().collection("timss_staff").doc(id).get();
+        return { ok: true, data: d.exists ? { id: d.id, ...d.data() } : null };
+      } catch (e) { noteQuota(e); return { ok: false, data: null }; }
+    }
 
-        rootRef().collection("timss_sessions").onSnapshot((qs) => {
-          const m = {};
-          qs.forEach((d) => { m[d.id] = { id: d.id, ...d.data() }; });
-          appState.sessions = m;
-          saveLocalState();
-          renderSessionsTab();
-          renderOverviewAndReports();
-        }, () => {});
+    function bootCloudPublic() {
+      if (!db) return;
+      cloudGetRosters(false);
+      if (currentUser?.role === "staff") startStaffListeners();
+    }
 
-        rootRef().collection("timss_changelog").onSnapshot((qs) => {
+    /* ---- مستمعو المعلمين (بنطاق الجلسات فقط) ---- */
+    function memberSubject(m) {
+      if (!m) return "";
+      if (m.subject === "الرياضيات" || m.subject === "العلوم") return m.subject;
+      const t = String(m.roleTitle || "");
+      if (m.roleType === "lead_math" || t.includes("رياضيات")) return "الرياضيات";
+      if (m.roleType === "lead_science" || t.includes("علوم")) return "العلوم";
+      return "";
+    }
+
+    function isManagerLike(m) {
+      return Boolean(m) && (m.roleType === "owner_master" || m.roleType === "principal" || m.delegatedLiveMonitor);
+    }
+
+    function sessionQueries(m, sinceMs) {
+      const col = rootRef().collection("timss_sessions");
+      if (isManagerLike(m)) return [["all", col.where("createdAt", ">=", sinceMs)]];
+      const lo = (k) => `${k}~${pad13(sinceMs)}`;
+      const hi = (k) => `${k}~9999999999999`;
+      const qs = [
+        ["own", col.where("ownerKey", ">=", lo(m.id)).where("ownerKey", "<=", hi(m.id))],
+        ["co", col.where("coKey", ">=", lo(m.id)).where("coKey", "<=", hi(m.id))]
+      ];
+      if (m.roleType === "lead_math" || m.roleType === "lead_science") {
+        const subj = m.roleType === "lead_math" ? "الرياضيات" : "العلوم";
+        qs.push(["subj1", col.where("subjKey", ">=", lo(subj)).where("subjKey", "<=", hi(subj))]);
+        qs.push(["subj2", col.where("subjKey2", ">=", lo(subj)).where("subjKey2", "<=", hi(subj))]);
+      }
+      return qs;
+    }
+
+    function mergeSessionParts() {
+      const m = {};
+      Object.values(sessionQueryParts).forEach((part) => Object.values(part).forEach((s) => { m[s.id] = s; }));
+      return m;
+    }
+
+    function onSessionsChanged() {
+      const merged = mergeSessionParts();
+      const keepOld = {};
+      Object.values(appState.sessions || {}).forEach((s) => { if (Date.now() - Number(s.createdAt || 0) > SESSION_WINDOW_MS) keepOld[s.id] = s; });
+      appState.sessions = { ...keepOld, ...merged };
+      saveLocalState();
+      syncControlledEntryListeners();
+      try { renderSessionsTab(); renderOverviewAndReports(); } catch (_) {}
+    }
+
+    function syncControlledEntryListeners() {
+      const m = currentMember();
+      if (!m || !db) return;
+      Object.values(appState.sessions || {}).forEach((s) => {
+        const mine = s.ownerId === m.id || s.coOwnerId === m.id;
+        const live = s.status !== "closed";
+        if (mine && live && !entryUnsubs[s.id]) {
+          entriesBySession[s.id] = entriesBySession[s.id] || {};
+          entryUnsubs[s.id] = rootRef().collection("timss_entries").where("sessionId", "==", s.id).onSnapshot((qs) => {
+            const map = {};
+            qs.forEach((d) => { map[d.id] = d.data(); });
+            entriesBySession[s.id] = map;
+            try { renderSessionsTab(); const cur = appState.sessions[s.id]; if (cur && canControlSession(cur)) maybeAutoCloseSession(cur); } catch (_) {}
+          }, (e) => noteQuota(e));
+          addUnsub(entryUnsubs[s.id]);
+        } else if (!live && entryUnsubs[s.id]) {
+          try { entryUnsubs[s.id](); } catch (_) {}
+          delete entryUnsubs[s.id];
+        }
+      });
+    }
+
+    function startStaffListeners() {
+      detachAllListeners();
+      if (!db || currentUser?.role !== "staff") return;
+      const m = currentMember();
+      if (!m) return;
+      const since = Date.now() - SESSION_WINDOW_MS;
+      sessionQueryParts = {};
+      sessionQueries(m, since).forEach(([name, q]) => {
+        sessionQueryParts[name] = {};
+        addUnsub(q.onSnapshot((qs) => {
+          const part = {};
+          qs.forEach((d) => { part[d.id] = { id: d.id, ...d.data() }; });
+          sessionQueryParts[name] = part;
+          onSessionsChanged();
+        }, (e) => noteQuota(e)));
+      });
+      if (isManagerLike(m)) {
+        addUnsub(rootRef().collection("timss_stats").doc("_global").onSnapshot((snap) => {
+          appState.stats = snap.exists ? snap.data() : {};
+          try { renderOverviewAndReports(); } catch (_) {}
+        }, (e) => noteQuota(e)));
+      }
+      if (m.roleType === "owner_master" || m.roleType === "principal") {
+        addUnsub(rootRef().collection("timss_changelog").orderBy("at", "desc").limit(20).onSnapshot((qs) => {
           const l = [];
           qs.forEach((d) => l.push(d.data()));
-          l.sort((a, b) => b.at - a.at);
-          appState.changeLog = l.slice(0, 200);
+          appState.changeLog = l;
           saveLocalState();
-          renderChangeLogBox();
-        }, () => {});
+          try { renderChangeLogBox(); } catch (_) {}
+        }, (e) => noteQuota(e)));
+      }
+      cloudGetRosters(true);
+      cloudGetExams();
+      cloudGetMeta();
+      cloudGetStaff();
+      refreshStaffPresence();
+      if (worksState.timer) clearInterval(worksState.timer);
+      worksState.timer = setInterval(() => {
+        if (document.hidden || currentUser?.role !== "staff") return;
+        if (!document.getElementById("tabWorks")?.classList.contains("hidden") ||
+            !document.getElementById("tabAnalytics")?.classList.contains("hidden") ||
+            !document.getElementById("tabSurveys")?.classList.contains("hidden")) loadWorks(false);
+        if (!document.getElementById("tabOverview")?.classList.contains("hidden")) refreshStaffPresence();
+      }, 60000);
+    }
 
-        rootRef().collection("timss_presence").onSnapshot((qs) => {
-          const map = {};
-          qs.forEach((doc) => { map[doc.id] = doc.data(); });
-          appState.presence = map;
-          saveLocalState();
-          renderOverviewAndReports();
-        }, () => {});
-      } catch (_) {}
+    async function refreshStaffPresence() {
+      if (!db || currentUser?.role !== "staff") return;
+      const m = currentMember();
+      if (!m || !(isManagerLike(m) || m.roleType === "lead_math" || m.roleType === "lead_science")) return;
+      try {
+        const qs = await rootRef().collection("timss_presence").where("role", "==", "staff").get();
+        const map = {};
+        qs.forEach((d) => { map[d.id] = d.data(); });
+        appState.presence = map;
+        renderOverviewAndReports();
+      } catch (e) { noteQuota(e); }
+    }
+
+    /* ---- تحميل أعمال الطلاب بنطاق الجلسات + الفترة ---- */
+    async function getScopedSessions(sinceMs) {
+      const m = currentMember();
+      if (!m || !db) return Object.values(appState.sessions || {}).filter((s) => Number(s.createdAt || 0) >= sinceMs);
+      const out = {};
+      for (const [, q] of sessionQueries(m, sinceMs)) {
+        const qs = await q.get();
+        qs.forEach((d) => { out[d.id] = { id: d.id, ...d.data() }; });
+      }
+      return Object.values(out);
+    }
+
+    async function loadWorks(force) {
+      const m = currentMember();
+      if (!m) return;
+      if (worksState.loading) return;
+      if (!db) { renderOverviewAndReports(); return; }
+      worksState.loading = true;
+      const label = document.getElementById("worksLoadStatus");
+      if (label) label.textContent = "جارٍ التحميل…";
+      try {
+        const period = worksState.period;
+        let subs = [];
+        if (period === "all" && isManagerLike(m)) {
+          const qs = await rootRef().collection("timss_submissions").get();
+          qs.forEach((d) => subs.push({ id: d.id, ...d.data() }));
+        } else {
+          const sessions = await getScopedSessions(periodStartMs(period === "all" ? "14" : period));
+          sessions.forEach((s) => { appState.sessions[s.id] = { ...(appState.sessions[s.id] || {}), ...s }; });
+          for (const ids of chunk10(sessions.map((s) => s.id))) {
+            const qs = await rootRef().collection("timss_submissions").where("sessionId", "in", ids).get();
+            qs.forEach((d) => subs.push({ id: d.id, ...d.data() }));
+          }
+        }
+        appState.submissions = subs;
+        worksState.loadedAt = Date.now();
+        if (label) label.textContent = `آخر تحديث: ${new Date().toLocaleTimeString("ar")}`;
+        renderOverviewAndReports();
+      } catch (e) {
+        noteQuota(e);
+        if (label) label.textContent = "تعذّر التحميل";
+      } finally { worksState.loading = false; }
+    }
+
+    function setWorksPeriod(p) {
+      worksState.period = p;
+      if (document.getElementById("worksPeriodSelect")) document.getElementById("worksPeriodSelect").value = p;
+      ensurePeriodSessions().then(() => loadWorks(true));
+    }
+    async function ensurePeriodSessions() {
+      const m = currentMember();
+      if (!m || !db) return;
+      try {
+        const list = await getScopedSessions(periodStartMs(worksState.period === "all" ? "14" : worksState.period));
+        list.forEach((s) => { appState.sessions[s.id] = { ...(appState.sessions[s.id] || {}), ...s }; });
+        renderOverviewAndReports();
+      } catch (e) { noteQuota(e); }
+    }
+    function setupWorksPeriodControl() {
+      const opt = document.getElementById("worksPeriodAllOpt");
+      if (opt) opt.classList.toggle("hidden", !(isManagerLike(currentMember())));
+      if (opt && !isManagerLike(currentMember()) && worksState.period === "all") setWorksPeriod("today");
+    }
+
+    async function loadParentSurveys() {
+      if (!db) return;
+      try {
+        const m = currentMember();
+        const list = [];
+        if (isManagerLike(m)) {
+          const qs = await rootRef().collection("timss_parent_surveys").get();
+          qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        } else {
+          const sessions = Object.values(appState.sessions || {}).filter((s) => s.ownerId === m.id || s.coOwnerId === m.id);
+          const classes = [...new Set(sessions.map((s) => s.className))];
+          for (const cs of chunk10(classes)) {
+            const qs = await rootRef().collection("timss_parent_surveys").where("className", "in", cs).get();
+            qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          }
+        }
+        appState.parentSurveys = list;
+        saveLocalState();
+        renderOverviewAndReports();
+        renderSurveysFolderUI();
+      } catch (e) { noteQuota(e); }
+    }
+
+    async function loadSessionEntriesOnce(sessId) {
+      if (!db) return [];
+      try {
+        const qs = await rootRef().collection("timss_entries").where("sessionId", "==", sessId).get();
+        const list = [];
+        qs.forEach((d) => list.push(d.data()));
+        return list;
+      } catch (e) { noteQuota(e); return []; }
+    }
+
+    async function openSessionAttendeesFor(sessId) {
+      const s = appState.sessions[sessId];
+      if (!s) return;
+      const list = entriesBySession[sessId] ? Object.values(entriesBySession[sessId]) : await loadSessionEntriesOnce(sessId);
+      openSessionAttendeesDrawer(s.code, s.className, list.map((x) => x.studentName + (x.status === "submitted" ? " ✓" : "")));
+    }
+
+    async function recalcSessionCounters(sessId) {
+      const s = appState.sessions[sessId];
+      if (!db || !s) return;
+      const m = currentMember();
+      if (!(isManagerLike(m) || s.ownerId === m?.id)) return;
+      try {
+        const [subQ, entQ] = await Promise.all([
+          rootRef().collection("timss_submissions").where("sessionId", "==", sessId).get(),
+          rootRef().collection("timss_entries").where("sessionId", "==", sessId).get()
+        ]);
+        const sum = { n: 0, pctSum: 0, mathE: 0, mathT: 0, sciE: 0, sciT: 0, surveys: 0 };
+        subQ.forEach((d) => {
+          const x = d.data();
+          if (x.reopened) return;
+          sum.n++; sum.pctSum += Number(x.percentage) || 0;
+          sum.mathE += Number(x.mathEarned) || 0; sum.mathT += Number(x.mathTotal) || 0;
+          sum.sciE += Number(x.sciEarned) || 0; sum.sciT += Number(x.sciTotal) || 0;
+          if (x.surveyCompleted) sum.surveys++;
+        });
+        let joined = 0, submitted = 0;
+        entQ.forEach((d) => { joined++; if (d.data().status === "submitted") submitted++; });
+        await rootRef().collection("timss_sessions").doc(sessId).update({ counts: { joined, submitted }, summary: sum });
+        showToast("تمت إعادة حساب عدّادات الجلسة", "success");
+      } catch (e) { noteQuota(e); showToast("تعذّرت إعادة الحساب", "error"); }
+    }
+
+    /* ---- العدّادات العامة ---- */
+    function bumpGlobalStat(field, n = 1) {
+      if (!db) return;
+      rootRef().collection("timss_stats").doc("_global").set({ [field]: fvInc(n) }, { merge: true }).catch(noteQuota);
+    }
+
+    /* ---- صندوق الصادر المحلي (A6) ---- */
+    const OUTBOX_KEY = "TIMSS_MBK_OUTBOX_V1" + KSUF;
+    function loadOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || "[]"); } catch (_) { return []; } }
+    function saveOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (_) {} renderOutboxBanner(); }
+    function queueOutbox(item) { item.qid = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`; const l = loadOutbox(); l.push(item); saveOutbox(l); flushOutbox(); }
+    function renderOutboxBanner() {
+      let el = document.getElementById("outboxBanner");
+      const n = loadOutbox().length;
+      if (!n) { el?.remove(); return; }
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "outboxBanner";
+        el.className = "fixed bottom-3 right-3 z-50 px-4 py-2.5 rounded-2xl bg-amber-500 text-white text-xs font-extrabold shadow-xl no-print";
+        document.body.appendChild(el);
+      }
+      el.textContent = "تم حفظ إجابتك، جارٍ إرسالها…";
+    }
+
+    async function sendOutboxItem(it) {
+      const root = rootRef();
+      if (it.kind === "sub") {
+        const subRef = root.collection("timss_submissions").doc(it.record.id);
+        const entRef = root.collection("timss_entries").doc(it.entryId);
+        const sessRef = root.collection("timss_sessions").doc(it.sessionId);
+        await db.runTransaction(async (tx) => {
+          const e = await tx.get(entRef);
+          const already = e.exists && e.data().status === "submitted" && e.data().subId === it.record.id;
+          tx.set(subRef, it.record, { merge: true });
+          tx.set(entRef, { status: "submitted", subId: it.record.id, lastSeenMs: Date.now(), submittedAt: Date.now() }, { merge: true });
+          if (!already) {
+            const r = it.record;
+            tx.update(sessRef, {
+              "counts.submitted": fvInc(1), lastSubmitAt: Date.now(),
+              "summary.n": fvInc(1), "summary.pctSum": fvInc(Number(r.percentage) || 0),
+              "summary.mathE": fvInc(Number(r.mathEarned) || 0), "summary.mathT": fvInc(Number(r.mathTotal) || 0),
+              "summary.sciE": fvInc(Number(r.sciEarned) || 0), "summary.sciT": fvInc(Number(r.sciTotal) || 0)
+            });
+          }
+        });
+      } else if (it.kind === "survey") {
+        const subRef = root.collection("timss_submissions").doc(it.subId);
+        const entRef = root.collection("timss_entries").doc(it.entryId);
+        const sessRef = root.collection("timss_sessions").doc(it.sessionId);
+        await db.runTransaction(async (tx) => {
+          const s = await tx.get(subRef);
+          const done = s.exists && s.data().surveyCompleted;
+          tx.set(subRef, { surveyCompleted: true, surveyData: it.surveyData }, { merge: true });
+          tx.set(entRef, { surveyDone: true }, { merge: true });
+          if (!done) tx.update(sessRef, { "summary.surveys": fvInc(1) });
+        });
+      }
+    }
+
+    let outboxBusy = false;
+    async function flushOutbox() {
+      if (outboxBusy || !db) return;
+      let list = loadOutbox();
+      if (!list.length) return;
+      outboxBusy = true;
+      try {
+        for (const it of [...list]) {
+          try {
+            await sendOutboxItem(it);
+            list = loadOutbox().filter((x) => x.qid !== it.qid);
+            saveOutbox(list);
+          } catch (e) {
+            noteQuota(e);
+            break;
+          }
+        }
+      } finally { outboxBusy = false; }
     }
 
     function showToast(message, type = "info") {
@@ -1787,6 +2227,10 @@
         staff: { btn: "gateTabStaff", card: "staffLoginCard" }
       };
 
+      if (mode === "staff" && db && !window.staffCloudReady && !window._staffFetching) {
+        window._staffFetching = true;
+        cloudGetStaff().finally(() => { window._staffFetching = false; });
+      }
       Object.entries(tabs).forEach(([key, cfg]) => {
         const btn = document.getElementById(cfg.btn);
         const card = document.getElementById(cfg.card);
@@ -1896,161 +2340,260 @@
       }
     }
 
+    function staffPresKey(userName) { return `staff__${userName}`.replace(/[^\w؀-ۿ]+/g, "_"); }
+
     function recordPresenceAndLogin(role, userName, className = "", staffId = "") {
-      const key = `${role}_${className}_${userName}`.replace(/[^\w\u0600-\u06FF]+/g, "_");
+      if (role === "parent") { bumpGlobalStat("parentLogins"); return; }
+      if (role !== "staff") return;
+      const key = staffPresKey(userName);
       const existing = appState.presence[key] || { loginCount: 0 };
-      const updatedEntry = {
-        key,
-        role,
-        staffId,
-        userName,
-        className,
-        sessionCode: role === "student" ? (currentUser?.sessionCode || "") : "",
-        isOnline: true,
-        lastSeenMs: Date.now(),
-        lastLoginMs: Date.now(),
-        ...(existing.waitJoinCode ? { waitJoinCode: existing.waitJoinCode } : {}),
+      const entry = {
+        key, role: "staff", staffId, userName, className: "", sessionCode: "",
+        isOnline: true, lastSeenMs: Date.now(), lastLoginMs: Date.now(),
         loginCount: (Number(existing.loginCount) || 0) + 1
       };
-      appState.presence[key] = updatedEntry;
+      appState.presence[key] = entry;
       saveLocalState();
       if (db) {
-        rootRef().collection("timss_presence").doc(key).set(updatedEntry, { merge: true }).catch(() => {});
+        rootRef().collection("timss_presence").doc(key).set(entry, { merge: true }).catch(noteQuota);
+        bumpGlobalStat("staffLogins");
       }
-      renderOverviewAndReports();
     }
 
     function startPresenceHeartbeat(role, userName, className = "", staffId = "") {
-      if (heartbeatInterval) clearInterval(heartbeatInterval);
-      const key = `${role}_${className}_${userName}`.replace(/[^\w\u0600-\u06FF]+/g, "_");
+      if (heartbeatInterval) { clearInterval(heartbeatInterval); heartbeatInterval = null; }
+      if (role !== "staff") return;
+      const key = staffPresKey(userName);
       heartbeatInterval = setInterval(() => {
-        if (!currentUser) return;
-        const entry = {
-          key,
-          role,
-          staffId,
-          userName,
-          className,
-          sessionCode: role === "student" ? (currentUser.sessionCode || appState.settings.sessionCode || "") : "",
-          isOnline: true,
-          lastSeenMs: Date.now()
-        };
+        if (!currentUser || currentUser.role !== "staff" || document.hidden || quotaIsBlocked()) return;
+        const entry = { key, role: "staff", staffId, userName, className: "", sessionCode: "", isOnline: true, lastSeenMs: Date.now() };
         appState.presence[key] = { ...(appState.presence[key] || {}), ...entry };
-        saveLocalState();
-        if (db) {
-          rootRef().collection("timss_presence").doc(key).set(entry, { merge: true }).catch(() => {});
-        }
-      }, 60000);
+        if (db) rootRef().collection("timss_presence").doc(key).set(entry, { merge: true }).catch(noteQuota);
+      }, 180000);
+    }
+
+    function stopStudentRuntime() {
+      if (studentHbTimer) { clearInterval(studentHbTimer); studentHbTimer = null; }
+      if (studentSessUnsub) { try { studentSessUnsub(); } catch (_) {} studentSessUnsub = null; }
+      if (window.waitingPoll) { clearInterval(window.waitingPoll); window.waitingPoll = null; }
+      document.getElementById("waitingRoomOverlay")?.remove();
+      document.getElementById("phaseBreakOverlay")?.remove();
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     }
 
     function setOfflineHeartbeat() {
-      if (heartbeatInterval) {
-        clearInterval(heartbeatInterval);
-        heartbeatInterval = null;
-      }
-      if (!currentUser) return;
-      const key = `${currentUser.role}_${currentUser.className || ""}_${currentUser.name}`.replace(/[^\w\u0600-\u06FF]+/g, "_");
+      if (heartbeatInterval) { clearInterval(heartbeatInterval); heartbeatInterval = null; }
+      stopStudentRuntime();
+      detachAllListeners();
+      if (!currentUser || currentUser.role !== "staff") return;
+      const key = staffPresKey(currentUser.name);
       if (appState.presence[key]) {
         appState.presence[key].isOnline = false;
         appState.presence[key].lastSeenMs = Date.now();
         saveLocalState();
-        if (db) {
-          rootRef().collection("timss_presence").doc(key).set({ isOnline: false, lastSeenMs: Date.now() }, { merge: true }).catch(() => {});
-        }
+        if (db) rootRef().collection("timss_presence").doc(key).set({ isOnline: false, lastSeenMs: Date.now() }, { merge: true }).catch(() => {});
       }
     }
 
-    function handleStudentLogin(e) {
+    function studentKey() { return `${KSUF}${window.studentSessionId}_${safeKey(currentUser?.className)}_${safeKey(currentUser?.name)}`; }
+    function studentEntryId() { return entryId(window.studentSessionId, currentUser?.className, currentUser?.name); }
+
+    async function findSessionByCode(code) {
+      if (db) {
+        try {
+          const qs = await rootRef().collection("timss_sessions").where("code", "==", code).limit(5).get();
+          let found = null;
+          qs.forEach((d) => {
+            const x = { id: d.id, ...d.data() };
+            if (!found || (found.status === "closed" && x.status !== "closed")) found = x;
+          });
+          if (found) { appState.sessions[found.id] = found; saveLocalState(); }
+          return { sess: found, offline: false };
+        } catch (e) { noteQuota(e); }
+      }
+      const local = Object.values(appState.sessions || {}).find((x) => String(x.code) === code) || null;
+      return { sess: local, offline: Boolean(db) };
+    }
+
+    function watchStudentSession(id) {
+      if (studentSessUnsub) { try { studentSessUnsub(); } catch (_) {} studentSessUnsub = null; }
+      if (!db) return;
+      studentSessUnsub = rootRef().collection("timss_sessions").doc(id).onSnapshot((snap) => {
+        if (snap.exists) { appState.sessions[id] = { id, ...snap.data() }; saveLocalState(); }
+      }, (e) => noteQuota(e));
+    }
+
+    function resetStudentSurveyForm() {
+      try {
+        const f = document.getElementById("studentSurveyCard");
+        if (f && typeof f.reset === "function") f.reset();
+        const n = document.getElementById("studentSurveyNotes");
+        if (n) n.value = "";
+        const pill = document.getElementById("studentExamScorePill");
+        if (pill) pill.textContent = "";
+      } catch (_) {}
+    }
+
+    async function registerStudentEntry(sess, entry, className, studentName) {
+      if (!db) return;
+      const isNew = !entry;
+      const payload = {
+        sessionId: sess.id, code: String(sess.code), className, studentName, ownerId: sess.ownerId || "",
+        status: entry?.status === "submitted" ? "submitted" : "in",
+        lastSeenMs: Date.now(), lastLoginMs: Date.now(), loginCount: fvInc(1)
+      };
+      if (isNew) payload.joinedAt = Date.now();
+      if (sess.mode === "waiting" && sess.status === "open") payload.waitJoin = true;
+      const root = rootRef();
+      const batch = db.batch();
+      batch.set(root.collection("timss_entries").doc(entryId(sess.id, className, studentName)), payload, { merge: true });
+      if (isNew) batch.update(root.collection("timss_sessions").doc(sess.id), { "counts.joined": fvInc(1) });
+      batch.set(root.collection("timss_stats").doc("_global"), { studentLogins: fvInc(1) }, { merge: true });
+      try { await batch.commit(); } catch (e) { noteQuota(e); }
+    }
+
+    async function handleStudentLogin(e) {
       e.preventDefault();
+      if (window._stLoginBusy) return;
+      window._stLoginBusy = true;
       const errBox = document.getElementById("studentLoginError");
       errBox.classList.add("hidden");
+      const fail = (m) => { errBox.textContent = m; errBox.classList.remove("hidden"); };
+      try {
+        const className = document.getElementById("studentClassSelect").value;
+        const studentName = document.getElementById("studentNameSelect").value;
+        const code = document.getElementById("studentSessionCodeInput").value.trim();
+        if (!className || !studentName || !code) { fail("أكمل اختيار الشعبة والاسم وأدخل رمز الجلسة."); return; }
 
-      const className = document.getElementById("studentClassSelect").value;
-      const studentName = document.getElementById("studentNameSelect").value;
-      const code = document.getElementById("studentSessionCodeInput").value.trim();
+        const r = await findSessionByCode(code);
+        if (r.offline && !r.sess) { fail("تعذّر الاتصال بالسحابة للتحقق من رمز الجلسة، تحقق من الاتصال وأعد المحاولة."); return; }
+        const sess = r.sess;
+        if (!sess) { fail("رمز الجلسة غير صحيح، يرجى التأكد من الرمز المعتمد للجلسة."); return; }
+        if (sess.className !== className) { fail(`هذه الجلسة مخصصة لشعبة (${sess.className}).`); return; }
 
-      const sess = Object.values(appState.sessions || {}).find((x) => String(x.code) === code);
-      if (!sess) {
-        errBox.textContent = "رمز الجلسة غير صحيح، يرجى التأكد من الرمز المعتمد للجلسة.";
-        errBox.classList.remove("hidden");
-        return;
-      }
-      if (sess.className !== className) {
-        errBox.textContent = `هذه الجلسة مخصصة لشعبة (${sess.className}).`;
-        errBox.classList.remove("hidden");
-        return;
-      }
-      const hadSub = appState.submissions.some((x) => x.studentName === studentName && x.className === className && String(x.sessionCode) === code);
-      if (!hadSub) {
-        if (sess.status === "closed") {
-          errBox.textContent = "هذه الجلسة مغلقة حالياً.";
-          errBox.classList.remove("hidden");
-          return;
+        let entry = null, entryOk = !db;
+        if (db) {
+          try {
+            const d = await rootRef().collection("timss_entries").doc(entryId(sess.id, className, studentName)).get();
+            entry = d.exists ? d.data() : null;
+            entryOk = true;
+          } catch (err) { noteQuota(err); }
         }
-        if (sess.mode === "waiting" && sess.status === "started") {
-          const pKey = `student_${className}_${studentName}`.replace(/[^\w\u0600-\u06FF]+/g, "_");
-          const pres = appState.presence[pKey];
-          const allowedLate = (sess.lateAllowed || []).includes(`${className}|${studentName}`);
-          if (!(pres && pres.waitJoinCode === code) && !allowedLate) {
-            errBox.textContent = "انتهت الجلسة، نأسف على عدم دخولكم في الوقت المحدد.";
-            errBox.classList.remove("hidden");
-            return;
+        const localSub = appState.submissions.find((x) => x.studentName === studentName && x.className === className &&
+          (x.sessionId === sess.id || String(x.sessionCode) === code) && !x.reopened) || null;
+        const hadSub = db && entryOk ? Boolean(entry && entry.status === "submitted") : Boolean(localSub);
+
+        if (!hadSub) {
+          if (sess.status === "closed") { fail("هذه الجلسة مغلقة حالياً."); return; }
+          if (sess.mode === "waiting" && sess.status === "started") {
+            const allowedLate = (sess.lateAllowed || []).includes(`${className}|${studentName}`);
+            if (!(entry && entry.waitJoin) && !allowedLate) { fail("انتهت الجلسة، نأسف على عدم دخولكم في الوقت المحدد."); return; }
           }
         }
-      }
-      window.studentSessionId = sess.id;
 
-      currentUser = { role: "student", name: studentName, className, sessionCode: code };
-      persistStaffSessionSnapshot(null);
-      syncHeaderUserChip(currentUser);
+        window.studentSessionId = sess.id;
+        currentUser = { role: "student", name: studentName, className, sessionCode: code, sessionId: sess.id };
+        persistStaffSessionSnapshot(null);
+        syncHeaderUserChip(currentUser);
+        watchStudentSession(sess.id);
+        resetStudentSurveyForm();
+        await registerStudentEntry(sess, entry, className, studentName);
 
-      recordPresenceAndLogin("student", studentName, className);
-      startPresenceHeartbeat("student", studentName, className);
+        document.getElementById("gatewayView").classList.add("hidden");
+        document.getElementById("studentWorkspaceView").classList.remove("hidden");
+        document.getElementById("studentSessionTitle").textContent = `${studentName} — ${className}`;
+        document.getElementById("studentSessionMeta").textContent = `رمز الجلسة: ${code}`;
 
-      document.getElementById("gatewayView").classList.add("hidden");
-      document.getElementById("studentWorkspaceView").classList.remove("hidden");
-      document.getElementById("studentSessionTitle").textContent = `${studentName} — ${className}`;
-      document.getElementById("studentSessionMeta").textContent = `رمز الجلسة: ${code}`;
-
-      const existingSub = appState.submissions.find(
-        (s) => s.studentName === studentName && s.className === className && s.sessionCode === code && !s.reopened
-      );
-
-      if (existingSub && existingSub.surveyCompleted) {
-        showStudentCompletedView(existingSub);
-      } else if (existingSub && existingSub.examLocked) {
-        showStudentSurveyStage(existingSub);
-      } else if (studentSess()?.mode === "waiting" && studentSess()?.status === "open") {
-        const pk = `student_${className}_${studentName}`.replace(/[^\w\u0600-\u06FF]+/g, "_");
-        if (appState.presence[pk]) appState.presence[pk].waitJoinCode = code;
-        if (db) rootRef().collection("timss_presence").doc(pk).set({ waitJoinCode: code }, { merge: true }).catch(() => {});
-        saveLocalState();
-        showWaitingRoom();
-      } else {
-        openExamStageForStudent();
-      }
+        if (hadSub) {
+          let sub = localSub;
+          if (!sub && db && entry?.subId) {
+            try {
+              const d = await rootRef().collection("timss_submissions").doc(entry.subId).get();
+              if (d.exists) sub = { id: d.id, ...d.data() };
+            } catch (_) {}
+          }
+          if (!sub) { showToast("تم تسليم عملك مسبقاً.", "info"); logoutCurrentUser(); return; }
+          if (sub.surveyCompleted || entry?.surveyDone) showStudentCompletedView(sub);
+          else showStudentSurveyStage(sub);
+        } else if (sess.mode === "waiting" && sess.status === "open") {
+          showWaitingRoom();
+        } else {
+          await openExamStageForStudent();
+        }
+      } finally { window._stLoginBusy = false; }
     }
 
-    function openExamStageForStudent() {
-      const exam = appState.exams.find((ex) => ex.id === (studentSess()?.examId || appState.settings.examId)) || appState.exams[0];
+    /* ---------- الأقسام: خطة الجلسة ---------- */
+    function currentExam() {
+      const s = studentSess();
+      return appState.exams.find((ex) => ex.id === (s?.examId || appState.settings.examId)) || appState.exams[0];
+    }
+
+    function sessionPlan(sess, exam) {
+      const spec = sess?.spec || { kind: "whole" };
+      const secMin = Number(exam?.sectionMinutes) || 15;
+      if (spec.kind === "single") return { kind: "single", phases: [{ section: spec.section, minutes: secMin }], breakMin: 0 };
+      if (spec.kind === "full") return { kind: "full", phases: [{ section: "الرياضيات", minutes: secMin }, { section: "العلوم", minutes: secMin }], breakMin: Number(spec.breakMinutes) || 2 };
+      return { kind: "whole", phases: [{ section: null, minutes: Number(exam?.durationMinutes) || 25 }], breakMin: 0 };
+    }
+
+    function phaseKey() { return `timss_ph_${studentKey()}`; }
+    function loadPhase() { try { return JSON.parse(localStorage.getItem(phaseKey()) || "null"); } catch (_) { return null; } }
+    function savePhase(p) { try { localStorage.setItem(phaseKey(), JSON.stringify(p)); } catch (_) {} }
+    function clearPhase() { try { localStorage.removeItem(phaseKey()); } catch (_) {} }
+
+    function startStudentHeartbeat(plan) {
+      if (studentHbTimer) clearInterval(studentHbTimer);
+      const total = plan.phases.reduce((a, p) => a + p.minutes, 0);
+      const every = (total > 30 ? 2 : 1) * 60000;
+      studentHbTimer = setInterval(() => {
+        if (!db || !currentUser || currentUser.role !== "student" || quotaIsBlocked()) return;
+        rootRef().collection("timss_entries").doc(studentEntryId()).set({ lastSeenMs: Date.now(), status: "in" }, { merge: true }).catch(noteQuota);
+      }, every);
+    }
+
+    async function openExamStageForStudent() {
+      const sess = studentSess();
+      if (sess?.examId) await cloudGetExamById(sess.examId);
+      const exam = currentExam();
+      const plan = sessionPlan(sess, exam);
+      window.studentPlan = plan;
       document.getElementById("examStageCard").classList.remove("hidden");
       document.getElementById("studentSurveyCard").classList.add("hidden");
       document.getElementById("studentCompletedCard").classList.add("hidden");
-
       document.getElementById("activeExamNameHeading").textContent = exam.title;
       document.getElementById("activeExamDescHeading").textContent = exam.description || "";
-      document.getElementById("examQuestionCountBadge").textContent = `${exam.questions.length} أسئلة`;
 
+      let ph = loadPhase();
+      if (!ph) {
+        let start = Date.now();
+        if (sess?.mode === "waiting" && sess?.startedAt) {
+          const total = plan.phases[0].minutes * 60;
+          start = Number(sess.startedAt);
+          if (total - Math.floor((Date.now() - start) / 1000) < 30) start = Date.now() - (total - 30) * 1000;
+        }
+        ph = { i: 0, start, brk: false, brkStart: 0 };
+        savePhase(ph);
+      }
+      startStudentHeartbeat(plan);
+      runPhase(ph);
+    }
+
+    function renderExamQuestions(exam, phase, plan, i) {
+      const qs = exam.questions.filter((q) => !phase.section || q.section === phase.section);
+      const label = plan.kind === "full" ? `القسم ${i + 1} من 2 — ${phase.section}` : (plan.kind === "single" ? `قسم ${phase.section}` : "");
+      document.getElementById("examQuestionCountBadge").textContent = `${label ? label + " • " : ""}${qs.length} أسئلة`;
+      const btn = document.getElementById("examPrimaryBtn");
+      if (btn) btn.textContent = plan.kind === "full" && i === 0 ? "إنهاء القسم الأول والانتقال للاستراحة" : "حفظ وإرسال الاختبار (والانتقال للاستبيان)";
       const container = document.getElementById("examQuestionsContainer");
       container.innerHTML = "";
-
-      exam.questions.forEach((q, idx) => {
+      qs.forEach((q, idx) => {
         const card = document.createElement("div");
         card.className = "rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 bg-slate-50/40";
         card.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
-            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white">${q.section} • ${q.topic}</span>
-            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">${q.cognitive} (${q.points} درجات)</span>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white">${escapeHtml(q.section)} • ${escapeHtml(q.topic)}</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">${escapeHtml(q.cognitive)} (${q.points} درجات)</span>
           </div>
           <div class="font-bold text-slate-900 text-sm sm:text-base leading-relaxed">${idx + 1}. ${escapeHtml(q.text)}</div>
           ${q.image ? `<img src="${q.image}" alt="صورة السؤال" class="max-h-56 rounded-xl border border-slate-200 bg-white p-1" />` : ""}
@@ -2062,21 +2605,81 @@
                 ${q.optionImages && q.optionImages[oIdx] ? `<img src="${q.optionImages[oIdx]}" alt="" class="max-h-12 rounded border" />` : ""}
               </label>
             `).join("")}
-          </div>
-        `;
+          </div>`;
         container.appendChild(card);
       });
-
       bindAnswerAutosave();
-      remainingSeconds = (Number(exam.durationMinutes) || 25) * 60;
-      if (studentSess()?.mode === "waiting" && studentSess()?.startedAt) {
-        remainingSeconds = Math.max(30, remainingSeconds - Math.floor((Date.now() - studentSess().startedAt) / 1000));
+    }
+
+    function runPhase(ph) {
+      const plan = window.studentPlan;
+      const exam = currentExam();
+      if (timerInterval) clearInterval(timerInterval);
+      if (ph.brk) { showPhaseBreak(ph); return; }
+      document.getElementById("phaseBreakOverlay")?.remove();
+      document.getElementById("examStageCard").classList.remove("hidden");
+      const phase = plan.phases[ph.i];
+      renderExamQuestions(exam, phase, plan, ph.i);
+      const total = phase.minutes * 60;
+      const tick = () => {
+        remainingSeconds = Math.max(0, total - Math.floor((Date.now() - ph.start) / 1000));
+        renderTimerDisplay();
+        if (remainingSeconds <= 0) {
+          clearInterval(timerInterval);
+          if (plan.kind === "full" && ph.i === 0) finishPhaseOne(true);
+          else submitStudentExam(true);
+        }
+      };
+      tick();
+      if (remainingSeconds > 0) timerInterval = setInterval(tick, 1000);
+    }
+
+    function onExamPrimaryAction() {
+      const plan = window.studentPlan || { kind: "whole" };
+      const ph = loadPhase() || { i: 0 };
+      if (plan.kind === "full" && ph.i === 0) {
+        if (!confirm("إنهاء القسم الأول؟ لن تتمكن من العودة إليه بعد الانتقال.")) return;
+        finishPhaseOne(false);
+      } else submitStudentExam(false);
+    }
+
+    function finishPhaseOne(auto) {
+      if (timerInterval) clearInterval(timerInterval);
+      const ph = { i: 1, start: 0, brk: true, brkStart: Date.now() };
+      savePhase(ph);
+      if (auto) showToast("انتهى وقت القسم الأول وتم حفظ إجاباتك", "info");
+      runPhase(ph);
+    }
+
+    function showPhaseBreak(ph) {
+      const plan = window.studentPlan;
+      document.getElementById("examStageCard").classList.add("hidden");
+      let ov = document.getElementById("phaseBreakOverlay");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "phaseBreakOverlay";
+        ov.className = "fixed inset-0 z-40 bg-slate-950/90 flex items-center justify-center p-6 text-center";
+        ov.innerHTML = '<div class="bg-white rounded-3xl p-8 max-w-md space-y-3"><div class="text-xl font-extrabold text-slate-900">استراحة بين القسمين</div><div class="text-sm text-slate-600">تم حفظ القسم الأول. سيبدأ قسم العلوم تلقائياً بعد:</div><div id="phaseBreakTimer" class="text-3xl font-black text-emerald-700">--:--</div></div>';
+        document.body.appendChild(ov);
       }
-      startExamCountdown();
+      const total = plan.breakMin * 60;
+      const tick = () => {
+        const left = Math.max(0, total - Math.floor((Date.now() - ph.brkStart) / 1000));
+        const el = document.getElementById("phaseBreakTimer");
+        if (el) el.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+        if (left <= 0) {
+          clearInterval(timerInterval);
+          const next = { i: 1, start: Date.now(), brk: false, brkStart: 0 };
+          savePhase(next);
+          runPhase(next);
+        }
+      };
+      tick();
+      timerInterval = setInterval(tick, 1000);
     }
 
     function answerSaveKey() {
-      return `timss_ans_${currentUser?.sessionCode}_${currentUser?.className}_${currentUser?.name}`;
+      return `timss_ans${KSUF}_${currentUser?.sessionCode}_${currentUser?.className}_${currentUser?.name}`;
     }
 
     function bindAnswerAutosave() {
@@ -2100,17 +2703,11 @@
       try { localStorage.removeItem(answerSaveKey()); } catch (_) {}
     }
 
-    function startExamCountdown() {
-      if (timerInterval) clearInterval(timerInterval);
-      renderTimerDisplay();
-      timerInterval = setInterval(() => {
-        remainingSeconds -= 1;
-        renderTimerDisplay();
-        if (remainingSeconds <= 0) {
-          clearInterval(timerInterval);
-          submitStudentExam(true);
-        }
-      }, 1000);
+    function collectAnswers() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(answerSaveKey()) || "{}"); } catch (_) {}
+      document.querySelectorAll('#examQuestionsContainer input[type="radio"]:checked').forEach((el) => { saved[el.name] = el.value; });
+      return saved;
     }
 
     function renderTimerDisplay() {
@@ -2123,69 +2720,72 @@
     function submitStudentExam(autoByTimer = false) {
       if (timerInterval) clearInterval(timerInterval);
       if (!currentUser || currentUser.role !== "student") return;
+      if (window._submitting) return;
+      window._submitting = true;
+      setTimeout(() => { window._submitting = false; }, 3000);
 
-      const exam = appState.exams.find((ex) => ex.id === (studentSess()?.examId || appState.settings.examId)) || appState.exams[0];
+      const sess = studentSess();
+      const exam = currentExam();
+      const plan = window.studentPlan || sessionPlan(sess, exam);
+      const secs = plan.phases.map((p) => p.section).filter(Boolean);
+      const questions = exam.questions.filter((q) => !secs.length || secs.includes(q.section));
+      const saved = collectAnswers();
       let earnedPoints = 0, totalPoints = 0, mathEarned = 0, mathTotal = 0, sciEarned = 0, sciTotal = 0;
       const answers = {};
-
-      exam.questions.forEach((q) => {
+      questions.forEach((q) => {
         const pts = Number(q.points) || 1;
         totalPoints += pts;
-        if (q.section === "العلوم") sciTotal += pts;
-        else mathTotal += pts;
-
-        const checked = document.querySelector(`input[name="q_${q.id}"]:checked`);
-        const chosen = checked ? Number(checked.value) : null;
+        const isSci = q.section === "العلوم";
+        if (isSci) sciTotal += pts; else mathTotal += pts;
+        const raw = saved[`q_${q.id}`];
+        const chosen = raw === undefined || raw === null ? null : Number(raw);
         answers[q.id] = chosen;
-
         if (chosen !== null && chosen === Number(q.correctIndex)) {
           earnedPoints += pts;
-          if (q.section === "العلوم") sciEarned += pts;
-          else mathEarned += pts;
+          if (isSci) sciEarned += pts; else mathEarned += pts;
         }
       });
-
       const percentage = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
       const subId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-      const submissionRecord = {
+      const record = {
         id: subId,
         studentName: currentUser.name,
         className: currentUser.className,
         sessionCode: currentUser.sessionCode,
-        ownerId: studentSess()?.ownerId || "",
-        ownerName: studentSess()?.ownerName || "",
+        sessionId: sess?.id || window.studentSessionId || "",
+        sessionKind: plan.kind,
+        section: plan.kind === "single" ? plan.phases[0].section : "",
+        ownerId: sess?.ownerId || "",
+        ownerName: sess?.ownerName || "",
+        coOwnerId: sess?.coOwnerId || "",
+        ownerSection: sess?.ownerSection || "",
+        coSection: sess?.coSection || "",
         examId: exam.id,
         examTitle: exam.title,
-        earnedPoints,
-        totalPoints,
-        mathEarned,
-        mathTotal,
-        sciEarned,
-        sciTotal,
-        percentage,
+        earnedPoints, totalPoints, mathEarned, mathTotal, sciEarned, sciTotal, percentage,
         answers,
         examLocked: true,
         surveyCompleted: false,
         surveyData: null,
+        submittedAtMs: Date.now(),
         submittedAt: new Date().toLocaleString("ar-OM")
       };
-
-      appState.submissions.push(submissionRecord);
+      appState.submissions = appState.submissions.filter((x) => !(x.studentName === record.studentName && x.className === record.className && x.sessionId === record.sessionId));
+      appState.submissions.push(record);
       saveLocalState();
-      markSessionSubmit(studentSess());
-      if (db) {
-        rootRef().collection("timss_submissions").doc(subId).set(submissionRecord, { merge: true }).catch(() => {});
-      }
+      clearAnswerAutosave();
+      clearPhase();
+      if (studentHbTimer) { clearInterval(studentHbTimer); studentHbTimer = null; }
+      if (db) queueOutbox({ kind: "sub", record, entryId: studentEntryId(), sessionId: record.sessionId });
 
       showToast(autoByTimer ? "انتهى وقت الاختبار وتم حفظ إجاباتك وقفل الاختبار تلقائياً" : "تم حفظ الاختبار وقفل الصفحة والانتقال للاستبيان", autoByTimer ? "info" : "success");
-      showStudentSurveyStage(submissionRecord);
-      renderOverviewAndReports();
+      showStudentSurveyStage(record);
     }
 
     function showStudentSurveyStage(subRecord) {
       document.getElementById("examStageCard").classList.add("hidden");
       document.getElementById("studentCompletedCard").classList.add("hidden");
+      document.getElementById("phaseBreakOverlay")?.remove();
       const surveyCard = document.getElementById("studentSurveyCard");
       surveyCard.classList.remove("hidden");
       surveyCard.dataset.submissionId = subRecord.id;
@@ -2198,7 +2798,6 @@
       const subId = document.getElementById("studentSurveyCard").dataset.submissionId;
       const sub = appState.submissions.find((s) => s.id === subId);
       if (!sub) return;
-
       sub.surveyCompleted = true;
       sub.surveyData = {
         clarity: document.querySelector('input[name="s_clarity"]:checked')?.value || "",
@@ -2214,15 +2813,11 @@
         notes: document.getElementById("studentSurveyNotes").value.trim(),
         completedAt: new Date().toLocaleString("ar-OM")
       };
-
       saveLocalState();
-      if (db) {
-        rootRef().collection("timss_submissions").doc(sub.id).set(sub, { merge: true }).catch(() => {});
-      }
-
+      if (db) queueOutbox({ kind: "survey", subId: sub.id, surveyData: sub.surveyData, entryId: studentEntryId(), sessionId: sub.sessionId });
+      resetStudentSurveyForm();
       showToast("تم إرسال استبيان الطالب وإغلاق الجلسة بنجاح", "success");
       showStudentCompletedView(sub);
-      renderOverviewAndReports();
     }
 
     function showStudentCompletedView(sub) {
@@ -2243,11 +2838,11 @@
             <div class="text-xs text-slate-500 font-bold">الدرجة الكلية</div>
             <div class="text-xl font-black text-slate-900 mt-1">${sub.earnedPoints} / ${sub.totalPoints} (${sub.percentage}%)</div>
           </div>
-          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 ${Number(sub.mathTotal) > 0 ? "" : "hidden"}">
             <div class="text-xs text-slate-500 font-bold">قسم الرياضيات</div>
             <div class="text-xl font-black text-emerald-700 mt-1">${sub.mathEarned} / ${sub.mathTotal}</div>
           </div>
-          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 ${Number(sub.sciTotal) > 0 ? "" : "hidden"}">
             <div class="text-xs text-slate-500 font-bold">قسم العلوم</div>
             <div class="text-xl font-black text-indigo-700 mt-1">${sub.sciEarned} / ${sub.sciTotal}</div>
           </div>
@@ -2270,7 +2865,10 @@
       const printedAt = new Date().toLocaleString("ar-OM");
 
       const weakTopics = [];
-      const rowsHtml = (exam.questions || []).map((q, idx) => {
+      const vScore = viewerScore(sub);
+      const secFilter = sub.sessionKind === "single" ? (sub.section || "") : (vScore.sec || "");
+      const reportQuestions = (exam.questions || []).filter((q) => !secFilter || q.section === secFilter);
+      const rowsHtml = reportQuestions.map((q, idx) => {
         const chosenIdx = sub.answers ? sub.answers[q.id] : null;
         const isCorrect = chosenIdx !== null && chosenIdx !== undefined && Number(chosenIdx) === Number(q.correctIndex);
         if (!isCorrect) weakTopics.push(`${q.section}: ${q.topic}`);
@@ -2306,10 +2904,10 @@
           <title>تقرير عمل الطالب - ${escapeHtml(sub.studentName)}</title>
           <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
           <style>
-            @page { size: A4; margin: 16mm 16mm 24mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
+            @page { size: A4; margin: 10mm 10mm 20mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; background: #fff; }
-            .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+            .page-gap { padding: 9mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; } .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
             tr { break-inside: avoid; } thead { display: table-header-group; } .print-footer { display: none !important; }
             .top-header { display: grid; grid-template-columns: 1.15fr 1.35fr 1.15fr; align-items: start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; font-size: 12.5px; font-weight: 800; line-height: 1.65; }
             .right-org { text-align: right; }
@@ -2328,7 +2926,7 @@
           </style>
         </head>
         <body>
-          <div class="page-frame">
+          <div class="page-gap"><div class="page-frame">
             <div class="top-header">
               <div class="right-org">
                 <div>سلطنة عُمان</div>
@@ -2351,7 +2949,7 @@
             <div class="student-strip">
               <div>اسم الطالب: ${escapeHtml(sub.studentName)}</div>
               <div>الصف / الشعبة: ${escapeHtml(sub.className)}</div>
-              <div>الدرجة الكلية: ${sub.earnedPoints} / ${sub.totalPoints} (${sub.percentage}%)</div>
+              <div>${vScore.sec ? `درجة قسم ${escapeHtml(vScore.sec)}` : "الدرجة الكلية"}: ${vScore.e} / ${vScore.t} (${vScore.pct}%)</div>
             </div>
 
             <h2 class="sec-head">أولاً: نتائج الأنشطة والتقييم</h2>
@@ -2386,7 +2984,7 @@
               <span>منصة مباركي TIMSS-MBK — منصة التدريب</span>
               <span>تاريخ ووقت الطباعة: ${escapeHtml(printedAt)}</span>
             </div>
-          </div>
+          </div></div>
           <script>window.onload = function() { window.print(); };<\/script>
         </body>
         </html>
@@ -2394,14 +2992,34 @@
       win.document.close();
     }
 
+    function sessionDeltaFor(sub, sign) {
+      return {
+        "counts.submitted": fvInc(sign),
+        "summary.n": fvInc(sign),
+        "summary.pctSum": fvInc(sign * (Number(sub.percentage) || 0)),
+        "summary.mathE": fvInc(sign * (Number(sub.mathEarned) || 0)), "summary.mathT": fvInc(sign * (Number(sub.mathTotal) || 0)),
+        "summary.sciE": fvInc(sign * (Number(sub.sciEarned) || 0)), "summary.sciT": fvInc(sign * (Number(sub.sciTotal) || 0)),
+        "summary.surveys": fvInc(sign * (sub.surveyCompleted ? 1 : 0))
+      };
+    }
+
     function reopenStudentAttempt(subId) {
       const idx = appState.submissions.findIndex((s) => s.id === subId);
       if (idx === -1) return;
-      if (!canSeeSubmission(appState.submissions[idx])) { showToast("لا تملك صلاحية على هذا العمل", "error"); return; }
-      appState.submissions[idx].reopened = true;
+      const sub = appState.submissions[idx];
+      if (!canSeeSubmission(sub)) { showToast("لا تملك صلاحية على هذا العمل", "error"); return; }
+      if (sub.reopened) return;
+      sub.reopened = true;
       saveLocalState();
       if (db) {
-        rootRef().collection("timss_submissions").doc(subId).set({ reopened: true }, { merge: true }).catch(() => {});
+        const root = rootRef();
+        const batch = db.batch();
+        batch.set(root.collection("timss_submissions").doc(subId), { reopened: true }, { merge: true });
+        if (sub.sessionId) {
+          batch.set(root.collection("timss_entries").doc(entryId(sub.sessionId, sub.className, sub.studentName)), { status: "in", surveyDone: false, subId: "", lastSeenMs: Date.now() }, { merge: true });
+          batch.update(root.collection("timss_sessions").doc(sub.sessionId), sessionDeltaFor(sub, -1));
+        }
+        batch.commit().catch(noteQuota);
       }
       showToast("تمت إعادة فتح المحاولة للطالب في الجلسة الحالية", "success");
       renderOverviewAndReports();
@@ -2417,21 +3035,33 @@
       appState.submissions = appState.submissions.filter((s) => s.id !== subId);
       saveLocalState();
       if (db) {
-        rootRef().collection("timss_submissions").doc(subId).delete().catch(() => {});
+        const root = rootRef();
+        const batch = db.batch();
+        batch.delete(root.collection("timss_submissions").doc(subId));
+        if (target.sessionId) {
+          batch.set(root.collection("timss_entries").doc(entryId(target.sessionId, target.className, target.studentName)), { status: "in", surveyDone: false, subId: "", lastSeenMs: Date.now() }, { merge: true });
+          if (!target.reopened) batch.update(root.collection("timss_sessions").doc(target.sessionId), sessionDeltaFor(target, -1));
+        }
+        batch.commit().catch(noteQuota);
       }
       showToast("تم حذف عمل الطالب بنجاح", "success");
       renderOverviewAndReports();
     }
 
-    function handleParentEnter(e) {
+    async function handleParentEnter(e) {
       e.preventDefault();
       const className = document.getElementById("parentClassSelect").value;
       const studentName = document.getElementById("parentStudentSelect").value;
       const parentName = document.getElementById("parentNameInput").value.trim() || "ولي الأمر";
+      if (!className || !studentName) { showToast("اختر الشعبة واسم الطالب", "error"); return; }
 
-      const alreadySubmitted = appState.parentSurveys.some(
-        (p) => p.studentName === studentName && p.className === className
-      );
+      let alreadySubmitted = appState.parentSurveys.some((p) => p.studentName === studentName && p.className === className);
+      if (db) {
+        try {
+          const qs = await rootRef().collection("timss_parent_surveys").where("className", "==", className).where("studentName", "==", studentName).limit(1).get();
+          alreadySubmitted = !qs.empty;
+        } catch (err) { noteQuota(err); }
+      }
       if (alreadySubmitted) {
         showToast("تم تسجيل استبيان ولي الأمر مسبقاً لهذا الطالب، ولا يُسمح بإعادته مرة ثانية.", "error");
         return;
@@ -2440,9 +3070,9 @@
       currentUser = { role: "parent", name: `${parentName} (${studentName})`, className, studentName };
       persistStaffSessionSnapshot(null);
       syncHeaderUserChip(currentUser);
+      try { document.querySelector('#parentWorkspaceView form')?.reset(); const pn = document.getElementById("parentSurveyNotes"); if (pn) pn.value = ""; } catch (_) {}
 
       recordPresenceAndLogin("parent", currentUser.name, className);
-      startPresenceHeartbeat("parent", currentUser.name, className);
 
       document.getElementById("gatewayView").classList.add("hidden");
       document.getElementById("parentWorkspaceView").classList.remove("hidden");
@@ -2456,7 +3086,7 @@
 
       const challenges = Array.from(document.querySelectorAll('input[name="p_challenge"]:checked')).map((el) => el.value);
       const record = {
-        id: `ps_${Date.now()}`,
+        id: `ps_${safeKey(currentUser.className)}_${safeKey(currentUser.studentName)}`,
         studentName: currentUser.studentName,
         className: currentUser.className,
         parentLabel: currentUser.name,
@@ -2476,13 +3106,18 @@
       appState.parentSurveys.push(record);
       saveLocalState();
       if (db) {
-        rootRef().collection("timss_parent_surveys").doc(record.id).set(record, { merge: true }).catch(() => {});
+        const pref = rootRef().collection("timss_parent_surveys").doc(record.id);
+        db.runTransaction(async (tx) => {
+          const cur = await tx.get(pref);
+          if (cur.exists) return;
+          tx.set(pref, record);
+          tx.set(rootRef().collection("timss_stats").doc("_global"), { parentSurveys: fvInc(1) }, { merge: true });
+        }).catch(noteQuota);
       }
       const msg = document.getElementById("parentSurveyDoneMsg");
       msg.textContent = "شكراً لمشاركتك الكريمة، تم تسجيل استبيان ولي الأمر بنجاح وسيتم تسجيل الخروج تلقائياً...";
       msg.classList.remove("hidden");
       showToast("شكراً لمشاركتك، تم حفظ الاستبيان وتسجيل الخروج تلقائياً", "success");
-      renderOverviewAndReports();
 
       e.target.reset();
       setTimeout(() => {
@@ -2494,7 +3129,7 @@
 
     function completeStaffLoginSession(member, options = {}) {
       const isRestore = Boolean(options.isRestore);
-      failedStaffAttempts = { count: 0, lockedUntil: 0 };
+      clearMemberFail(member.id);
       const pinInputEl = document.getElementById("staffPinInput");
       if (pinInputEl) pinInputEl.value = "";
 
@@ -2527,7 +3162,7 @@
         };
         saveLocalState();
         if (db) {
-          rootRef().collection("timss_presence").doc(key).set(appState.presence[key], { merge: true }).catch(() => {});
+          rootRef().collection("timss_presence").doc(key).set(appState.presence[key], { merge: true }).catch(noteQuota);
         }
       }
 
@@ -2552,6 +3187,7 @@
       buildStaffTabsForCurrentUser();
       switchStaffTab("tabOverview");
       refreshAllUI();
+      startStaffListeners();
     }
 
     function restoreStaffSessionIfPresent() {
@@ -2572,10 +3208,12 @@
       const errBox = document.getElementById("staffLoginError");
       errBox.classList.add("hidden");
 
-      const now = Date.now();
-      if (failedStaffAttempts.lockedUntil > now) {
-        const secsLeft = Math.ceil((failedStaffAttempts.lockedUntil - now) / 1000);
-        errBox.textContent = `تم تعليق محاولات الدخول مؤقتاً للحماية الأمنية. يرجى المحاولة بعد ${secsLeft} ثانية.`;
+      const selectedId = document.getElementById("staffMemberSelect").value;
+      const pinInputEl = document.getElementById("staffPinInput");
+      const pin = pinInputEl.value.trim();
+      const lockSecs = lockRemainingSecs(selectedId || "_");
+      if (lockSecs > 0) {
+        errBox.textContent = `تم تعليق محاولات هذا الحساب مؤقتاً للحماية. يرجى المحاولة بعد ${lockSecs} ثانية.`;
         errBox.classList.remove("hidden");
         return;
       }
@@ -2583,26 +3221,42 @@
       if (!Object.keys(defaultPinHashes).length) {
         await hydrateDefaultStaffHashes();
       }
+      if (!selectedId || !pin) {
+        noteMemberFail(selectedId);
+        errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
+        errBox.classList.remove("hidden");
+        return;
+      }
 
-      const selectedId = document.getElementById("staffMemberSelect").value;
-      const pinInputEl = document.getElementById("staffPinInput");
-      const pin = pinInputEl.value.trim();
-      if (db && !window.staffCloudReady) {
-        for (let i = 0; i < 40 && !window.staffCloudReady; i++) await new Promise((r) => setTimeout(r, 100));
-        if (!window.staffCloudReady) {
-          errBox.textContent = "تعذّر التحقق من الرمز السري لعدم اكتمال المزامنة مع السحابة، تحقق من الاتصال وأعد المحاولة.";
-          errBox.classList.remove("hidden");
-          return;
+      // السحابة هي المرجع الوحيد للرموز: نقرأ وثيقة العضو مباشرة قبل التحقق
+      const cm = await fetchCloudMember(selectedId);
+      if (db && !cm.ok) {
+        errBox.textContent = "تعذّر التحقق من الرمز السري لعدم اكتمال المزامنة مع السحابة، تحقق من الاتصال وأعد المحاولة.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      let member = appState.staff.find((m) => m.id === selectedId);
+      if (!member && cm.data && cm.data.name) {
+        member = { ...sanitizePublicStaffRecord(cm.data) };
+        appState.staff.push(member);
+      }
+      if (cm.data) {
+        reconcileVaultWithCloud([cm.data]);
+        const cloudCustom = Boolean(cm.data.pinLockedCustom || Number(cm.data.pinUpdatedAt || 0) > 0);
+        if (member) {
+          member.pinLockedCustom = cloudCustom;
+          member.pinUpdatedAt = cloudCustom ? Math.max(Number(cm.data.pinUpdatedAt || 0), 1) : 0;
+          member.pinHash = cloudCustom ? (cm.data.pinHash || "") : (defaultPinHashes[member.id] || "");
+          member.recoveryCodeHash = cm.data.recoveryCodeHash || "";
+          member.status = cm.data.status || member.status;
+          if (cm.data.subject) member.subject = cm.data.subject;
+          if (cm.data.roleType) member.roleType = cm.data.roleType;
+          member.delegatedLiveMonitor = Boolean(cm.data.delegatedLiveMonitor);
         }
       }
-      const member = appState.staff.find((m) => m.id === selectedId);
 
-      if (!member || !pin) {
-        failedStaffAttempts.count += 1;
-        if (failedStaffAttempts.count >= 5) {
-          failedStaffAttempts.lockedUntil = Date.now() + 60000;
-          failedStaffAttempts.count = 0;
-        }
+      if (!member) {
+        noteMemberFail(selectedId);
         errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
         errBox.classList.remove("hidden");
         return;
@@ -2642,11 +3296,7 @@
       const isValid = Boolean(activeExpectedHash) && enteredHash === activeExpectedHash;
 
       if (!isValid) {
-        failedStaffAttempts.count += 1;
-        if (failedStaffAttempts.count >= 5) {
-          failedStaffAttempts.lockedUntil = Date.now() + 60000;
-          failedStaffAttempts.count = 0;
-        }
+        noteMemberFail(member.id);
         pinInputEl.value = "";
         errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
         errBox.classList.remove("hidden");
@@ -2774,6 +3424,8 @@
       const newPin = document.getElementById("selfNewPinInput").value.trim();
       if (!currentPin || !newPin) return;
 
+      const cmSelf = await fetchCloudMember(member.id);
+      if (cmSelf.data) reconcileVaultWithCloud([cmSelf.data]);
       const currentHash = await computePinHash(member.id, currentPin);
       const vaultEntry = secureVault[member.id];
       const isCustomLocked = Boolean(member.pinLockedCustom || vaultEntry?.pinLockedCustom || Number(member.pinUpdatedAt || 0) > 0 || Number(vaultEntry?.updatedAt || 0) > 0);
@@ -2888,6 +3540,10 @@
       return appState.staff.find((x) => x.id === currentUser?.id) || null;
     }
 
+    function kindOf(x) { return x?.sessionKind || x?.spec?.kind || "whole"; }
+
+    function leadSubject(m) { return m?.roleType === "lead_math" ? "الرياضيات" : (m?.roleType === "lead_science" ? "العلوم" : ""); }
+
     function canEmergencyClose() {
       const m = currentMember();
       return Boolean(m) && (m.roleType === "principal" || m.roleType === "owner_master" || m.delegatedLiveMonitor);
@@ -2895,16 +3551,46 @@
 
     function canControlSession(sess) {
       const m = currentMember();
-      return Boolean(m) && (sess.ownerId === m.id || m.roleType === "owner_master");
+      return Boolean(m) && Boolean(sess) && (sess.ownerId === m.id || sess.coOwnerId === m.id || m.roleType === "owner_master");
     }
 
-    function visibleSessionList() {
+    function sessionVisibleToMember(s, m) {
+      if (!m || !s) return false;
+      if (isManagerLike(m)) return true;
+      if (s.ownerId === m.id || s.coOwnerId === m.id) return true;
+      const ls = leadSubject(m);
+      if (ls) {
+        const os = s.ownerSubject || memberSubject(appState.staff.find((o) => o.id === s.ownerId));
+        const cs = s.coSubject || memberSubject(appState.staff.find((o) => o.id === s.coOwnerId));
+        return os === ls || cs === ls;
+      }
+      return false;
+    }
+
+    function visibleSessionList(all) {
       const m = currentMember();
       if (!m) return [];
-      const all = Object.values(appState.sessions || {}).sort((a, b) => b.createdAt - a.createdAt);
-      if (m.roleType === "owner_master" || m.roleType === "principal" || m.delegatedLiveMonitor) return all;
-      const lead = m.roleType === "lead_math" || m.roleType === "lead_science";
-      return all.filter((x) => x.ownerId === m.id || (lead && isMemberInLeadSubject(appState.staff.find((o) => o.id === x.ownerId), m.roleType)));
+      let list = Object.values(appState.sessions || {}).filter((s) => sessionVisibleToMember(s, m));
+      if (!all) list = list.filter((s) => s.status !== "closed" || Date.now() - Number(s.createdAt || 0) < SESSION_WINDOW_MS);
+      return list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    }
+
+    /* القسم الذي يحق للمشاهد رؤيته في الاختبار الكامل ("" = كل شيء) */
+    function viewerSection(x) {
+      const m = currentMember();
+      if (!m || isManagerLike(m)) return "";
+      if (kindOf(x) !== "full") return "";
+      if (x.ownerId === m.id) return x.ownerSection || memberSubject(m);
+      if (x.coOwnerId === m.id) return x.coSection || memberSubject(m);
+      return memberSubject(m) || leadSubject(m);
+    }
+
+    function viewerScore(sub) {
+      const sec = viewerSection(sub);
+      if (!sec) return { e: sub.earnedPoints, t: sub.totalPoints, pct: sub.percentage, sec: "" };
+      const e = sec === "الرياضيات" ? Number(sub.mathEarned) || 0 : Number(sub.sciEarned) || 0;
+      const t = sec === "الرياضيات" ? Number(sub.mathTotal) || 0 : Number(sub.sciTotal) || 0;
+      return { e, t, pct: t > 0 ? Math.round((e / t) * 100) : 0, sec };
     }
 
     function ensureSessionsTabPanel() {
@@ -2915,45 +3601,105 @@
       document.getElementById("tabOwnerControl").parentElement.appendChild(d);
     }
 
+    function sessionKeys(m, co, createdAt, ownerSubject, coSubject) {
+      const k = { ownerKey: `${m.id}~${pad13(createdAt)}` };
+      if (co) k.coKey = `${co.id}~${pad13(createdAt)}`;
+      if (ownerSubject) k.subjKey = `${ownerSubject}~${pad13(createdAt)}`;
+      if (coSubject) k.subjKey2 = `${coSubject}~${pad13(createdAt)}`;
+      return k;
+    }
+
     function saveSession(sess) {
       appState.sessions[sess.id] = sess;
       saveLocalState();
-      if (db) rootRef().collection("timss_sessions").doc(sess.id).set(sess, { merge: true }).catch(() => {});
+      if (db) rootRef().collection("timss_sessions").doc(sess.id).set(sess).catch(noteQuota);
       renderSessionsTab();
     }
 
     function updateSession(id, patch) {
       const sess = appState.sessions[id];
-      if (sess) saveSession({ ...sess, ...patch });
+      if (!sess) return;
+      appState.sessions[id] = { ...sess, ...patch };
+      saveLocalState();
+      if (db) rootRef().collection("timss_sessions").doc(id).update(patch).catch(noteQuota);
+      renderSessionsTab();
+      renderOverviewAndReports();
     }
 
     async function acquireClassLock(cls, id) {
-      if (Object.values(appState.sessions).some((x) => x.id !== id && x.className === cls && x.status !== "closed")) return false;
-      if (!db) return true;
+      if (!db) return !Object.values(appState.sessions).some((x) => x.id !== id && x.className === cls && x.status !== "closed");
       try {
         await db.runTransaction(async (tx) => {
           const ref = rootRef().collection("timss_class_locks").doc(cls);
           const snap = await tx.get(ref);
           const cur = snap.exists ? snap.data() : null;
-          const other = cur && cur.sessionId !== id ? appState.sessions[cur.sessionId] : null;
-          if (other && other.status !== "closed") throw new Error("LOCKED");
-          tx.set(ref, { sessionId: id, ownerId: currentUser?.id || "" });
+          if (cur && cur.sessionId && cur.sessionId !== id) {
+            const oref = rootRef().collection("timss_sessions").doc(cur.sessionId);
+            const o = await tx.get(oref);
+            if (o.exists && o.data().status !== "closed") throw new Error("LOCKED");
+          }
+          tx.set(ref, { sessionId: id, ownerId: currentUser?.id || "", at: Date.now() });
         });
         return true;
       } catch (_) { return false; }
     }
 
+    async function codeInUse(code) {
+      if (Object.values(appState.sessions).some((x) => String(x.code) === code && x.status !== "closed")) return true;
+      if (!db) return false;
+      try {
+        const qs = await rootRef().collection("timss_sessions").where("code", "==", code).limit(5).get();
+        let used = false;
+        qs.forEach((d) => { if (d.data().status !== "closed") used = true; });
+        return used;
+      } catch (_) { return false; }
+    }
+
+    function onSpecChange() {
+      const v = document.getElementById("newSessSpec")?.value;
+      document.getElementById("newSessCoWrap")?.classList.toggle("hidden", v !== "full");
+    }
+
     async function createSession() {
+      const m = currentMember();
       const cls = document.getElementById("newSessClass")?.value;
       const examId = document.getElementById("newSessExam")?.value;
       const mode = document.getElementById("newSessMode")?.value || "direct";
-      if (!cls || !examId) { showToast("اختر الشعبة والاختبار", "error"); return; }
+      const specVal = document.getElementById("newSessSpec")?.value || "whole";
+      if (!m || !cls || !examId) { showToast("اختر الشعبة والاختبار", "error"); return; }
+      const ex = appState.exams.find((e) => e.id === examId);
+      const hasBoth = ex && ex.questions.some((q) => q.section === "الرياضيات") && ex.questions.some((q) => q.section === "العلوم");
+      let spec = { kind: "whole" }, co = null, ownerSection = "", coSection = "";
+      if (specVal.startsWith("single:")) {
+        if (!hasBoth) { showToast("هذا الاختبار لا يحتوي على قسمين منفصلين", "error"); return; }
+        spec = { kind: "single", section: specVal.split(":")[1] };
+        ownerSection = spec.section;
+      } else if (specVal === "full") {
+        if (!hasBoth) { showToast("هذا الاختبار لا يحتوي على قسمين منفصلين", "error"); return; }
+        const coId = document.getElementById("newSessCo")?.value;
+        co = appState.staff.find((x) => x.id === coId);
+        const ms = memberSubject(m);
+        if (!ms) { showToast("حدّد اختصاصك أولاً (يضبطه مدير المنصة في إدارة الأعضاء)", "error"); return; }
+        if (!co || !memberSubject(co) || memberSubject(co) === ms) { showToast("اختر معلماً ثانياً باختصاص مختلف", "error"); return; }
+        spec = { kind: "full", breakMinutes: 2 };
+        ownerSection = ms; coSection = memberSubject(co);
+      }
       const id = `ses_${Date.now()}`;
       if (!(await acquireClassLock(cls, id))) { showToast("هذه الشعبة محجوزة بجلسة مفتوحة أو تعذر حجزها", "error"); return; }
-      let code;
-      do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (Object.values(appState.sessions).some((x) => String(x.code) === code));
-      const ex = appState.exams.find((e) => e.id === examId);
-      saveSession({ id, code, ownerId: currentUser.id, ownerName: currentUser.name, className: cls, examId, examTitle: ex?.title || examId, mode, status: "open", createdAt: Date.now(), startedAt: 0, lastSubmitAt: 0, lateAllowed: [] });
+      let code, tries = 0;
+      do { code = String(Math.floor(100000 + Math.random() * 900000)); tries++; } while (tries < 8 && (await codeInUse(code)));
+      const createdAt = Date.now();
+      const ownerSubject = memberSubject(m);
+      const coSubject = co ? memberSubject(co) : "";
+      saveSession({
+        id, code, ownerId: m.id, ownerName: m.name, ownerSubject, ownerSection,
+        ...(co ? { coOwnerId: co.id, coOwnerName: co.name, coSubject, coSection } : {}),
+        ...sessionKeys(m, co, createdAt, ownerSubject, coSubject),
+        className: cls, examId, examTitle: ex?.title || examId, mode, spec,
+        status: "open", createdAt, startedAt: 0, lastSubmitAt: 0, lateAllowed: [],
+        counts: { joined: 0, submitted: 0 },
+        summary: { n: 0, pctSum: 0, mathE: 0, mathT: 0, sciE: 0, sciT: 0, surveys: 0 }
+      });
       try { navigator.clipboard?.writeText(code)?.catch(() => {}); } catch (_) {}
       showToast(`تم إنشاء الجلسة ورمزها: ${code}`, "success");
     }
@@ -2963,11 +3709,22 @@
       if (!sess || sess.status === "closed") return;
       if (!auto && !canControlSession(sess) && !canEmergencyClose()) return;
       if (!auto && !confirm("إغلاق هذه الجلسة؟")) return;
-      updateSession(id, { status: "closed", closedAt: Date.now(), closedReason: reason || "إغلاق يدوي" });
+      const patch = { status: "closed", closedAt: Date.now(), closedReason: reason || "إغلاق يدوي" };
+      appState.sessions[id] = { ...sess, ...patch };
+      saveLocalState();
       if (db) {
-        const ref = rootRef().collection("timss_class_locks").doc(sess.className);
-        ref.get().then((d) => { if (d.exists && d.data().sessionId === id) ref.delete(); }).catch(() => {});
+        const ref = rootRef().collection("timss_sessions").doc(id);
+        db.runTransaction(async (tx) => {
+          const cur = await tx.get(ref);
+          if (cur.exists && cur.data().status === "closed") return;
+          tx.update(ref, patch);
+          tx.set(rootRef().collection("timss_stats").doc("_global"), { sessionsClosed: fvInc(1) }, { merge: true });
+        }).catch(noteQuota);
+        const lockRef = rootRef().collection("timss_class_locks").doc(sess.className);
+        lockRef.get().then((d) => { if (d.exists && d.data().sessionId === id) lockRef.delete(); }).catch(() => {});
       }
+      renderSessionsTab();
+      renderOverviewAndReports();
       if (!auto) showToast("تم إغلاق الجلسة", "success");
     }
 
@@ -2975,7 +3732,15 @@
       const sess = appState.sessions[id];
       if (!sess || !canControlSession(sess)) return;
       if (!(await acquireClassLock(sess.className, id))) { showToast("الشعبة محجوزة بجلسة أخرى مفتوحة", "error"); return; }
-      updateSession(id, { status: sess.mode === "waiting" && sess.startedAt ? "started" : "open", createdAt: Date.now(), lastSubmitAt: 0 });
+      const now = Date.now();
+      const o = appState.staff.find((x) => x.id === sess.ownerId) || { id: sess.ownerId };
+      const co = sess.coOwnerId ? { id: sess.coOwnerId } : null;
+      updateSession(id, {
+        status: sess.mode === "waiting" && sess.startedAt ? "started" : "open",
+        createdAt: now, lastSubmitAt: 0, closedReason: "",
+        ...sessionKeys(o, co, now, sess.ownerSubject, sess.coSubject)
+      });
+      bumpGlobalStat("sessionsClosed", -1);
     }
 
     function startSessionExam(id) {
@@ -2984,7 +3749,7 @@
       updateSession(id, { status: "started", startedAt: Date.now() });
     }
 
-    function allowLateStudent(id) {
+    function allowLateStudentForSession(id) {
       const sess = appState.sessions[id];
       const v = document.getElementById(`late_${id}`)?.value;
       if (!sess || !v || !canControlSession(sess)) return;
@@ -3000,27 +3765,53 @@
       renderSessionsTab();
     }
 
-    function markSessionSubmit(sess) {
-      if (!sess) return;
-      updateSession(sess.id, { lastSubmitAt: Date.now() });
-      maybeAutoCloseSession(appState.sessions[sess.id]);
+    function planMinutesOf(sess) {
+      const k = kindOf(sess);
+      if (k === "full") return 30;
+      if (k === "single") return 15;
+      const ex = appState.exams.find((e) => e.id === sess.examId);
+      return Number(ex?.durationMinutes) || 25;
     }
 
+    function disconnectThresholdMs(sess) { return (planMinutesOf(sess) > 30 ? 5 : 3) * 60000; }
+
     function maybeAutoCloseSession(sess) {
-      if (!sess || sess.status === "closed") return;
+      if (!sess || sess.status === "closed" || !canControlSession(sess)) return;
       const now = Date.now();
-      const subs = appState.submissions.filter((x) => String(x.sessionCode) === String(sess.code) && !x.reopened);
-      const pres = Object.values(appState.presence || {}).filter((u) => u.role === "student" && String(u.sessionCode) === String(sess.code));
+      const map = entriesBySession[sess.id];
+      const ents = map ? Object.values(map) : [];
       let reason = "";
       if (now - Number(sess.createdAt || 0) >= 3 * 3600000) reason = "انتهت المدة القصوى (٣ ساعات)";
-      else if (sess.mode === "waiting" && sess.status === "started") {
-        const joined = pres.filter((u) => u.waitJoinCode === sess.code).map((u) => u.userName).concat((sess.lateAllowed || []).map((k) => k.split("|")[1]));
-        if (joined.length && joined.every((n) => subs.some((x) => x.studentName === n))) reason = "سلّم جميع الحاضرين";
-      } else if (sess.mode === "direct" && sess.lastSubmitAt && now - sess.lastSubmitAt >= 30 * 60000) {
-        const inExam = pres.some((u) => u.isOnline && now - Number(u.lastSeenMs || 0) <= 120000 && !subs.some((x) => x.studentName === u.userName));
+      else if (map && sess.mode === "waiting" && sess.status === "started") {
+        const need = new Set(ents.filter((e) => e.waitJoin).map((e) => `${e.className}|${e.studentName}`));
+        (sess.lateAllowed || []).forEach((k) => need.add(k));
+        const done = new Set(ents.filter((e) => e.status === "submitted").map((e) => `${e.className}|${e.studentName}`));
+        if (need.size && [...need].every((k) => done.has(k))) reason = "سلّم جميع الحاضرين";
+      } else if (map && sess.mode === "direct" && sess.lastSubmitAt && now - sess.lastSubmitAt >= 30 * 60000) {
+        const inExam = ents.some((e) => e.status === "in" && now - Number(e.lastSeenMs || 0) <= disconnectThresholdMs(sess));
         if (!inExam) reason = "مرّت ٣٠ دقيقة على آخر تسليم";
       }
       if (reason) closeSession(sess.id, reason, true);
+    }
+
+    function specLabel(x) {
+      const k = kindOf(x);
+      if (k === "single") return `قسم ${x.spec?.section || ""} فقط`;
+      if (k === "full") return "الاختبار الكامل (رياضيات ثم علوم)";
+      return "الاختبار كاملاً";
+    }
+
+    function sessionAvgText(x) {
+      const sm = x.summary || {};
+      const n = Number(sm.n) || 0;
+      if (!n) return "—";
+      const sec = viewerSection({ ...x, sessionKind: kindOf(x) });
+      if (sec) {
+        const e = sec === "الرياضيات" ? sm.mathE : sm.sciE;
+        const t = sec === "الرياضيات" ? sm.mathT : sm.sciT;
+        return t > 0 ? `${Math.round((e / t) * 100)}%` : "—";
+      }
+      return `${Math.round((Number(sm.pctSum) || 0) / n)}%`;
     }
 
     function renderSessionsTab() {
@@ -3028,35 +3819,62 @@
       const m = currentMember();
       if (!panel || !m || m.roleType === "principal") return;
       if (panel.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return;
-      const mine = Object.values(appState.sessions || {}).filter((x) => m.roleType === "owner_master" || x.ownerId === m.id).sort((a, b) => b.createdAt - a.createdAt);
+      const mine = Object.values(appState.sessions || {})
+        .filter((x) => (m.roleType === "owner_master" || x.ownerId === m.id || x.coOwnerId === m.id) && (x.status !== "closed" || Date.now() - Number(x.createdAt || 0) < SESSION_WINDOW_MS))
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
       const busy = Object.values(appState.sessions || {}).filter((x) => x.status !== "closed").map((x) => x.className);
       const free = Object.keys(appState.rosters || {}).filter((c) => !busy.includes(c));
       const now = Date.now();
       const stLabel = { open: "مفتوحة", started: "بدأ الاختبار", closed: "مغلقة" };
+      const ms = memberSubject(m);
+      const coCandidates = appState.staff.filter((x) => x.id !== m.id && x.status === "active" && !["owner_master", "principal"].includes(x.roleType) && memberSubject(x) && memberSubject(x) !== ms);
+      const defSpec = ms ? `single:${ms}` : "whole";
+      const keepSpec = document.getElementById("newSessSpec")?.value || defSpec;
       panel.innerHTML = `
         <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
           <h3 class="text-lg font-extrabold text-slate-900">إنشاء جلسة جديدة</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <select id="newSessExam" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${appState.exams.map((e) => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.title)}</option>`).join("")}</select>
             <select id="newSessClass" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${free.length ? free.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("") : '<option value="">لا توجد شعبة متاحة</option>'}</select>
+            <select id="newSessSpec" onchange="onSpecChange()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">
+              <option value="single:الرياضيات" ${keepSpec === "single:الرياضيات" ? "selected" : ""}>قسم الرياضيات فقط (١٥ د)</option>
+              <option value="single:العلوم" ${keepSpec === "single:العلوم" ? "selected" : ""}>قسم العلوم فقط (١٥ د)</option>
+              <option value="full" ${keepSpec === "full" ? "selected" : ""}>الاختبار الكامل (رياضيات ثم علوم — بمعلمين)</option>
+              <option value="whole" ${keepSpec === "whole" ? "selected" : ""}>الاختبار كاملاً دون فصل أقسام</option>
+            </select>
             <select id="newSessMode" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white"><option value="direct">دخول مباشر</option><option value="waiting">بدء بالإذن (غرفة انتظار)</option></select>
             <button type="button" onclick="createSession()" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold py-2">إنشاء الجلسة وتوليد الرمز</button>
           </div>
+          <div id="newSessCoWrap" class="${keepSpec === "full" ? "" : "hidden"} space-y-1">
+            <label class="block text-xs font-extrabold text-slate-700">المعلم الثاني (باختصاص مختلف عن اختصاصك${ms ? ` — اختصاصك: ${ms}` : " — لم يُحدَّد اختصاصك بعد"})</label>
+            <select id="newSessCo" class="w-full sm:w-1/2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${coCandidates.length ? coCandidates.map((c) => `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name)} — ${escapeHtml(memberSubject(c))}</option>`).join("") : '<option value="">لا يوجد معلم متاح</option>'}</select>
+          </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${mine.length ? mine.map((x) => {
-          const att = Object.values(appState.presence || {}).filter((u) => u.role === "student" && String(u.sessionCode) === String(x.code) && u.isOnline && now - Number(u.lastSeenMs || 0) <= 120000);
           const ctl = canControlSession(x);
+          const ents = entriesBySession[x.id] ? Object.values(entriesBySession[x.id]) : null;
+          const th = disconnectThresholdMs(x);
+          const joined = ents ? ents.length : Number(x.counts?.joined) || 0;
+          const submitted = ents ? ents.filter((e) => e.status === "submitted").length : Number(x.counts?.submitted) || 0;
+          const stale = ents ? ents.filter((e) => e.status === "in" && now - Number(e.lastSeenMs || 0) > th && x.status !== "closed" && (x.mode !== "waiting" || x.status === "started")) : [];
           const lateOpts = (appState.rosters[x.className] || []).map((n) => `${x.className}|${n}`).filter((k) => !(x.lateAllowed || []).includes(k));
+          const secNote = viewerSection({ ...x, sessionKind: kindOf(x) });
           return `<div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs">
             <div class="flex items-center justify-between"><span class="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-mono font-black">رمز: ${escapeHtml(x.code)}</span><span class="px-2.5 py-0.5 rounded-full font-black ${x.status === "closed" ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800"}">${stLabel[x.status] || x.status}</span></div>
-            <div class="font-bold text-slate-700">${escapeHtml(x.className)} — ${escapeHtml(x.examTitle || "")} — ${x.mode === "waiting" ? "بالإذن" : "مباشر"}${m.roleType === "owner_master" ? ` — ${escapeHtml(x.ownerName)}` : ""}</div>
+            <div class="font-bold text-slate-700">${escapeHtml(x.className)} — ${escapeHtml(x.examTitle || "")} — ${escapeHtml(specLabel(x))} — ${x.mode === "waiting" ? "بالإذن" : "مباشر"}${m.roleType === "owner_master" ? ` — ${escapeHtml(x.ownerName)}` : ""}${x.coOwnerName ? ` + ${escapeHtml(x.coOwnerName)}` : ""}</div>
             ${x.closedReason && x.status === "closed" ? `<div class="text-slate-500">سبب الإغلاق: ${escapeHtml(x.closedReason)}</div>` : ""}
-            <div>الحاضرون الآن (${att.length}): ${att.map((u) => escapeHtml(u.userName)).join("، ") || "—"}</div>
+            <div class="font-bold">دخل: ${joined} • سلّم: ${submitted} • المتوسط${secNote ? ` (${escapeHtml(secNote)})` : ""}: ${sessionAvgText(x)}</div>
+            ${ents ? `<div class="flex flex-wrap gap-1">${ents.map((e) => {
+              const isStale = e.status === "in" && now - Number(e.lastSeenMs || 0) > th && x.status !== "closed" && (x.mode !== "waiting" || x.status === "started");
+              return `<span class="px-2 py-0.5 rounded-full border font-bold ${e.status === "submitted" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : isStale ? "bg-rose-50 border-rose-300 text-rose-700" : "bg-sky-50 border-sky-200 text-sky-800"}">${escapeHtml(e.studentName)}${e.status === "submitted" ? " ✓" : isStale ? " ⚠ انقطاع محتمل" : ""}</span>`;
+            }).join("") || '<span class="text-slate-400">لا حاضرين بعد.</span>'}</div>
+            ${stale.length ? `<div class="text-rose-700 font-extrabold">تنبيه: ${stale.length} طالب قد يكون انقطع اتصاله (لم تصل نبضة منذ ${Math.round(th / 60000)} دقائق) — لا تُغلق الجلسة قبل التحقق.</div>` : ""}` : `<button type="button" onclick="openSessionAttendeesFor('${x.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-extrabold">عرض الحاضرين</button>`}
             ${ctl ? `<div class="flex flex-wrap gap-1.5">
               ${x.mode === "waiting" && x.status === "open" ? `<button type="button" onclick="startSessionExam('${x.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-700 text-white font-extrabold">بدء الاختبار الآن للجميع</button>` : ""}
               ${x.status !== "closed" ? `<button type="button" onclick="closeSession('${x.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-extrabold">إغلاق</button>` : `<button type="button" onclick="reopenSession('${x.id}')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-extrabold">إعادة فتح</button><button type="button" onclick="deleteSession('${x.id}')" class="px-3 py-1.5 rounded-lg bg-slate-200 font-extrabold">حذف</button>`}
+              <button type="button" onclick="recalcSessionCounters('${x.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-extrabold">إعادة حساب العدّادات</button>
             </div>
-            ${x.mode === "waiting" && x.status === "started" ? `<div class="flex flex-wrap gap-1.5 items-center"><select id="late_${x.id}" class="rounded-lg border border-slate-300 px-2 py-1 bg-white font-bold"><option value="">السماح لطالب بالدخول المتأخر…</option>${lateOpts.map((k) => `<option value="${escapeAttr(k)}">${escapeHtml(k.split("|")[1])}</option>`).join("")}</select><button type="button" onclick="allowLateStudent('${x.id}')" class="px-3 py-1 rounded-lg bg-indigo-700 text-white font-extrabold">سماح</button></div>` : ""}` : ""}
+            ${x.mode === "waiting" && x.status === "started" ? `<div class="flex flex-wrap gap-1.5 items-center"><select id="late_${x.id}" class="rounded-lg border border-slate-300 px-2 py-1 bg-white font-bold"><option value="">السماح لطالب بالدخول المتأخر…</option>${lateOpts.map((k) => `<option value="${escapeAttr(k)}">${escapeHtml(k.split("|")[1])}</option>`).join("")}</select><button type="button" onclick="allowLateStudentForSession('${x.id}')" class="px-3 py-1 rounded-lg bg-indigo-700 text-white font-extrabold">سماح</button></div>` : ""}` : ""}
           </div>`;
         }).join("") : '<div class="col-span-full text-xs text-slate-400 py-6 text-center rounded-2xl border border-dashed border-slate-200">لا توجد جلسات بعد، أنشئ جلسة جديدة.</div>'}</div>`;
     }
@@ -3069,11 +3887,12 @@
       const m = appState.staff.find((x) => x.id === currentUser?.id);
       if (!m) return false;
       if (m.roleType === "owner_master" || m.roleType === "principal") return true;
-      if (!sub.ownerId) return false;
-      if (sub.ownerId === m.id) return true;
-      if (m.roleType === "lead_math" || m.roleType === "lead_science") {
+      if (sub.ownerId === m.id || sub.coOwnerId === m.id) return true;
+      const ls = leadSubject(m);
+      if (ls && sub.ownerId) {
         const o = appState.staff.find((x) => x.id === sub.ownerId);
-        return Boolean(o) && isMemberInLeadSubject(o, m.roleType);
+        const c = appState.staff.find((x) => x.id === sub.coOwnerId);
+        return memberSubject(o) === ls || memberSubject(c) === ls;
       }
       return false;
     }
@@ -3084,9 +3903,7 @@
 
     function visibleParentSurveys() {
       if (isManagerUser()) return appState.parentSurveys;
-      const cls = new Set(visibleSubs().map((x) => x.className));
-      const t = appState.settings.targetClass;
-      if (appState.settings.sessionOwnerId === currentUser?.id && t && t !== "ALL") cls.add(t);
+      const cls = new Set(visibleSessionList(true).map((x) => x.className));
       return appState.parentSurveys.filter((x) => cls.has(x.className));
     }
 
@@ -3097,37 +3914,68 @@
       return false;
     }
 
-    function resetOwnerCounters(all) {
+    async function deleteRefsInBatches(refs) {
+      for (let i = 0; i < refs.length; i += 400) {
+        const b = db.batch();
+        refs.slice(i, i + 400).forEach((r) => b.delete(r));
+        await b.commit();
+      }
+    }
+
+    async function resetOwnerCounters(all) {
       if (currentUser?.roleType !== "owner_master") return;
       const picked = all
         ? ["studentLogins", "parentLogins", "staffLogins", "submissions", "studentSurveys", "parentSurveys"]
         : Array.from(document.querySelectorAll(".resetCounterChk:checked")).map((c) => c.value);
-      if (!picked.length) {
-        showToast("اختر عداداً واحداً على الأقل", "error");
-        return;
-      }
+      if (!picked.length) { showToast("اختر عداداً واحداً على الأقل", "error"); return; }
       if (!confirm("تأكيد التصفير؟ لا يمكن التراجع عن هذه العملية.")) return;
-      const roleOf = { studentLogins: "student", parentLogins: "parent", staffLogins: "staff" };
-      Object.values(appState.presence || {}).forEach((p) => {
-        const hit = picked.some((k) => roleOf[k] === p.role);
-        if (!hit) return;
-        p.loginCount = 0;
-        if (db) rootRef().collection("timss_presence").doc(p.key).set({ loginCount: 0 }, { merge: true }).catch(() => {});
+      const stats = {};
+      ["studentLogins", "parentLogins", "staffLogins"].forEach((k) => { if (picked.includes(k)) stats[k] = 0; });
+      if (picked.includes("parentSurveys")) stats.parentSurveys = 0;
+      if (picked.includes("submissions")) stats.sessionsClosed = 0;
+      Object.assign(appState.stats = appState.stats || {}, stats);
+      try {
+        if (db) {
+          if (Object.keys(stats).length) await rootRef().collection("timss_stats").doc("_global").set(stats, { merge: true });
+          const root = rootRef();
+          if (picked.includes("submissions") || picked.includes("studentSurveys")) {
+            const subs = await root.collection("timss_submissions").get();
+            if (picked.includes("submissions")) {
+              await deleteRefsInBatches(subs.docs.map((d) => d.ref));
+              const ents = await root.collection("timss_entries").get();
+              await deleteRefsInBatches(ents.docs.map((d) => d.ref));
+            } else {
+              for (let i = 0; i < subs.docs.length; i += 400) {
+                const b = db.batch();
+                subs.docs.slice(i, i + 400).forEach((d) => b.set(d.ref, { surveyCompleted: false, surveyData: null }, { merge: true }));
+                await b.commit();
+              }
+            }
+            const sess = await root.collection("timss_sessions").get();
+            for (let i = 0; i < sess.docs.length; i += 400) {
+              const b = db.batch();
+              sess.docs.slice(i, i + 400).forEach((d) => {
+                const upd = picked.includes("submissions")
+                  ? { counts: { joined: 0, submitted: 0 }, summary: { n: 0, pctSum: 0, mathE: 0, mathT: 0, sciE: 0, sciT: 0, surveys: 0 } }
+                  : { "summary.surveys": 0 };
+                b.update(d.ref, upd);
+              });
+              await b.commit();
+            }
+          }
+          if (picked.includes("parentSurveys")) {
+            const ps = await root.collection("timss_parent_surveys").get();
+            await deleteRefsInBatches(ps.docs.map((d) => d.ref));
+          }
+        }
+      } catch (e) { noteQuota(e); showToast("تعذّر إكمال التصفير في السحابة", "error"); return; }
+      if (picked.includes("submissions")) appState.submissions = [];
+      else if (picked.includes("studentSurveys")) appState.submissions.forEach((x) => { x.surveyCompleted = false; x.surveyData = null; });
+      if (picked.includes("parentSurveys")) appState.parentSurveys = [];
+      Object.values(appState.sessions || {}).forEach((s) => {
+        if (picked.includes("submissions")) { s.counts = { joined: 0, submitted: 0 }; s.summary = { n: 0, pctSum: 0, mathE: 0, mathT: 0, sciE: 0, sciT: 0, surveys: 0 }; }
+        else if (picked.includes("studentSurveys") && s.summary) s.summary.surveys = 0;
       });
-      if (picked.includes("submissions")) {
-        appState.submissions.forEach((x) => { if (db) rootRef().collection("timss_submissions").doc(x.id).delete().catch(() => {}); });
-        appState.submissions = [];
-      } else if (picked.includes("studentSurveys")) {
-        appState.submissions.forEach((x) => {
-          x.surveyCompleted = false;
-          delete x.surveyData;
-          if (db) rootRef().collection("timss_submissions").doc(x.id).set({ surveyCompleted: false, surveyData: null }, { merge: true }).catch(() => {});
-        });
-      }
-      if (picked.includes("parentSurveys")) {
-        appState.parentSurveys.forEach((x) => { if (db && x.id) rootRef().collection("timss_parent_surveys").doc(x.id).delete().catch(() => {}); });
-        appState.parentSurveys = [];
-      }
       saveLocalState();
       showToast("تم التصفير بنجاح", "success");
       refreshAllUI();
@@ -3317,6 +4165,7 @@
         `;
       }).join("");
     }
+
 
     function buildStaffTabsForCurrentUser() {
       document.querySelectorAll('button[onclick="generateNewSessionCode()"]').forEach((b) => b.remove());
@@ -3529,6 +4378,10 @@
       }
       document.querySelectorAll(".staff-tab-panel").forEach((el) => el.classList.add("hidden"));
       document.getElementById(tabId)?.classList.remove("hidden");
+      setupWorksPeriodControl();
+      if (["tabWorks", "tabAnalytics", "tabSurveys"].includes(tabId) && Date.now() - worksState.loadedAt > 60000) loadWorks(true);
+      if (tabId === "tabSurveys" && !window.parentLoaded) { window.parentLoaded = true; loadParentSurveys(); }
+      if (tabId === "tabOverview") refreshStaffPresence();
       if (tabId === "tabSessions") {
         renderSessionsTab();
       } else if (tabId === "tabSurveys") {
@@ -3716,18 +4569,27 @@
 
     function renderOverviewAndReports() {
       const filterClass = document.getElementById("monitorClassFilter")?.value || "ALL";
-      const scopedSubs = visibleSubs().filter(
-        (s) => !s.reopened && (filterClass === "ALL" || s.className === filterClass)
-      );
-      const scopedParentSurveys = visibleParentSurveys().filter(
-        (p) => filterClass === "ALL" || p.className === filterClass
-      );
+      const m = currentMember();
+      const scopedSubs = visibleSubs().filter((s) => !s.reopened && (filterClass === "ALL" || s.className === filterClass));
+      const scopedParentSurveys = visibleParentSurveys().filter((p) => filterClass === "ALL" || p.className === filterClass);
 
-      const totalSubs = scopedSubs.length;
-      const avgPct = totalSubs > 0
-        ? Math.round(scopedSubs.reduce((acc, s) => acc + (Number(s.percentage) || 0), 0) / totalSubs)
-        : 0;
-      const studentSurveysCount = scopedSubs.filter((s) => s.surveyCompleted).length;
+      // العدّادات الجاهزة من ملخّصات الجلسات (دون تحميل أي تسليم)
+      const since = periodStartMs(worksState.period === "all" ? "14" : worksState.period);
+      const periodSessions = (m ? visibleSessionList(true) : []).filter((s) => Number(s.createdAt || 0) >= since && (filterClass === "ALL" || s.className === filterClass));
+      let totalSubs = 0, pctSum = 0, studentSurveysCount = 0;
+      periodSessions.forEach((s) => {
+        const sm = s.summary || {};
+        const n = Number(sm.n) || 0;
+        totalSubs += n;
+        studentSurveysCount += Number(sm.surveys) || 0;
+        const sec = viewerSection({ ...s, sessionKind: kindOf(s) });
+        if (sec) {
+          const e = sec === "الرياضيات" ? Number(sm.mathE) || 0 : Number(sm.sciE) || 0;
+          const t = sec === "الرياضيات" ? Number(sm.mathT) || 0 : Number(sm.sciT) || 0;
+          pctSum += t > 0 ? (e / t) * 100 * n : 0;
+        } else pctSum += Number(sm.pctSum) || 0;
+      });
+      const avgPct = totalSubs > 0 ? Math.round(pctSum / totalSubs) : 0;
 
       const elTotal = document.getElementById("kpiSubmissionsCount");
       if (elTotal) elTotal.textContent = String(totalSubs);
@@ -3736,86 +4598,67 @@
       const elSSurv = document.getElementById("kpiStudentSurveys");
       if (elSSurv) elSSurv.textContent = String(studentSurveysCount);
       const elPSurv = document.getElementById("kpiParentSurveys");
-      if (elPSurv) elPSurv.textContent = String(scopedParentSurveys.length);
+      if (elPSurv) elPSurv.textContent = isManagerUser() && appState.stats?.parentSurveys !== undefined
+        ? String(Math.max(0, Number(appState.stats.parentSurveys) || 0))
+        : (window.parentLoaded ? String(scopedParentSurveys.length) : "—");
 
       const presenceSection = document.getElementById("livePresenceSection");
-      if (presenceSection && currentUser?.role === "staff") {
+      if (presenceSection && currentUser?.role === "staff" && m) {
         presenceSection.classList.remove("hidden");
-        const liveMember = appState.staff.find((m) => m.id === currentUser.id) || currentUser;
-        const hasFullLiveMonitor =
-          liveMember.roleType === "owner_master" ||
-          liveMember.roleType === "principal" ||
-          Boolean(liveMember.delegatedLiveMonitor);
-
+        const hasFullLiveMonitor = isManagerLike(m);
+        const isLead = Boolean(leadSubject(m));
         const now = Date.now();
-        const isEntryOnline = (u) => Boolean(u.isOnline && u.lastSeenMs && (now - Number(u.lastSeenMs)) <= 120000);
-
-        const allEntries = Object.values(appState.presence || {}).filter(
-          (p) => filterClass === "ALL" || !p.className || p.className === filterClass
-        );
-        const onlineEntries = allEntries.filter(isEntryOnline);
-
-        const sumRoleLogins = (roleName) =>
-          allEntries
-            .filter((p) => p.role === roleName)
-            .reduce((acc, item) => acc + (Number(item.loginCount) || 1), 0);
+        const isStaffOnline = (u) => Boolean(u.isOnline && u.lastSeenMs && (now - Number(u.lastSeenMs)) <= 7 * 60000);
+        const staffPres = Object.values(appState.presence || {}).filter((p) => p.role === "staff");
+        const onlineStaff = staffPres.filter(isStaffOnline);
+        const activeSessions = visibleSessionList().filter((x) => x.status !== "closed");
 
         document.getElementById("onlineNowCountPill").textContent = hasFullLiveMonitor
-          ? `${onlineEntries.length} متصل الآن`
-          : "متابعة جلستك الخاصة";
-        document.getElementById("statStudentLogins").textContent = String(sumRoleLogins("student"));
-        document.getElementById("statParentLogins").textContent = String(sumRoleLogins("parent"));
-        document.getElementById("statStaffLogins").textContent = String(sumRoleLogins("staff"));
+          ? `${onlineStaff.length} عضو متصل • ${activeSessions.length} جلسة نشطة`
+          : (isLead ? "متابعة جلسات اختصاصك" : "متابعة جلساتك الخاصة");
+        const st = appState.stats || {};
+        document.getElementById("statStudentLogins").textContent = String(Math.max(0, Number(st.studentLogins) || 0));
+        document.getElementById("statParentLogins").textContent = String(Math.max(0, Number(st.parentLogins) || 0));
+        document.getElementById("statStaffLogins").textContent = String(Math.max(0, Number(st.staffLogins) || 0));
         document.getElementById("statStudentLogins").closest(".grid")?.classList.toggle("hidden", !isManagerUser());
         const cs = document.getElementById("statCompletedSessions");
-        if (cs) cs.textContent = String(Object.values(appState.sessions || {}).filter((x) => x.status === "closed").length);
+        if (cs) cs.textContent = String(Math.max(0, Number(st.sessionsClosed) || 0));
 
         const delBox = document.getElementById("principalDelegationBox");
         const delChips = document.getElementById("principalDelegationChips");
         if (delBox && delChips) {
-          if (liveMember.roleType === "principal") {
+          if (m.roleType === "principal") {
             delBox.classList.remove("hidden");
-            const delegatableStaff = appState.staff.filter((m) => m.roleType !== "owner_master" && m.roleType !== "principal");
+            const delegatableStaff = appState.staff.filter((x) => x.roleType !== "owner_master" && x.roleType !== "principal");
             delChips.innerHTML = delegatableStaff.length === 0
               ? '<span class="text-xs text-slate-400">لا يوجد أعضاء متاحون للتفويض حالياً.</span>'
-              : delegatableStaff.map((m) => {
-                  const active = Boolean(m.delegatedLiveMonitor);
-                  return `
-                    <button type="button" onclick="toggleMemberDelegation('${escapeAttr(m.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${active ? "bg-emerald-600 text-white border-emerald-700" : "bg-white text-slate-800 border-slate-300 hover:bg-slate-100"}">
-                      ${escapeHtml(m.name)} (${active ? "مفوّض ✓" : "تفويض"})
-                    </button>
-                  `;
+              : delegatableStaff.map((x) => {
+                  const active = Boolean(x.delegatedLiveMonitor);
+                  return `<button type="button" onclick="toggleMemberDelegation('${escapeAttr(x.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${active ? "bg-emerald-600 text-white border-emerald-700" : "bg-white text-slate-800 border-slate-300 hover:bg-slate-100"}">${escapeHtml(x.name)} (${active ? "مفوّض ✓" : "تفويض"})</button>`;
                 }).join("");
-          } else {
-            delBox.classList.add("hidden");
-          }
+          } else delBox.classList.add("hidden");
         }
 
         const staffRosterBox = document.getElementById("staffRosterPresenceContainer");
         const staffRosterList = document.getElementById("staffRosterPresenceList");
         if (staffRosterBox && staffRosterList) {
-          if (!hasFullLiveMonitor) {
-            staffRosterBox.classList.add("hidden");
-          } else {
+          const rosterMembers = hasFullLiveMonitor ? appState.staff : (isLead ? appState.staff.filter((x) => memberSubject(x) === leadSubject(m)) : []);
+          if (!rosterMembers.length) staffRosterBox.classList.add("hidden");
+          else {
             staffRosterBox.classList.remove("hidden");
-            staffRosterList.innerHTML = appState.staff.map((m) => {
-              const online = onlineEntries.some((u) => u.role === "staff" && (u.staffId === m.id || u.userName === m.name));
-              const pres = Object.values(appState.presence || {}).find((u) => u.role === "staff" && (u.staffId === m.id || u.userName === m.name));
-              const lastLoginTxt = pres && pres.lastLoginMs
-                ? new Date(Number(pres.lastLoginMs)).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" })
-                : "لم يسجّل الدخول بعد";
+            staffRosterList.innerHTML = rosterMembers.map((x) => {
+              const pres = staffPres.find((u) => u.staffId === x.id || u.userName === x.name);
+              const online = Boolean(pres && isStaffOnline(pres));
+              const lastLoginTxt = pres && pres.lastLoginMs ? new Date(Number(pres.lastLoginMs)).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "لم يسجّل الدخول بعد";
               return `
                 <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border ${online ? "bg-emerald-50/70 border-emerald-200" : "bg-slate-50 border-slate-200"} text-xs">
                   <div>
-                    <div class="font-extrabold text-slate-900">${escapeHtml(m.name)}</div>
-                    <div class="text-[11px] text-slate-500">${escapeHtml(m.roleTitle)}</div>
+                    <div class="font-extrabold text-slate-900">${escapeHtml(x.name)}</div>
+                    <div class="text-[11px] text-slate-500">${escapeHtml(x.roleTitle)}</div>
                     <div class="text-[10px] text-slate-400 mt-0.5">آخر تسجيل دخول: ${escapeHtml(lastLoginTxt)}</div>
                   </div>
-                  <span class="px-2.5 py-0.5 rounded-full font-black ${online ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"}">
-                    ${online ? "متصل الآن" : "غير متصل"}
-                  </span>
-                </div>
-              `;
+                  <span class="px-2.5 py-0.5 rounded-full font-black ${online ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"}">${online ? "متصل الآن" : "غير متصل"}</span>
+                </div>`;
             }).join("");
           }
         }
@@ -3823,57 +4666,35 @@
         const sessionsGrid = document.getElementById("activeSessionsCardsGrid");
         const sessionsCountBadge = document.getElementById("activeSessionsCountBadge");
         if (sessionsGrid && sessionsCountBadge) {
-          const activeCode = String(appState.settings.sessionCode || "").trim();
-          const classDisplay = appState.settings.targetClass === "ALL" ? "جميع الشُعب" : appState.settings.targetClass;
-          const examDisplay = appState.settings.examId || "TIMSS-MBK(1)";
-          const teacherDisplay = appState.settings.sessionOwnerName || liveMember.name;
-          const isCurrentSessionOwner =
-            !appState.settings.sessionOwnerId ||
-            appState.settings.sessionOwnerId === liveMember.id ||
-            appState.settings.sessionOwnerName === liveMember.name;
-
-          const visibleSessions = visibleSessionList().map((x) => ({
-            id: x.id, sessionCode: String(x.code), className: x.className, examTitle: x.examTitle || x.examId,
-            teacherName: x.ownerName, isOpen: x.status !== "closed"
-          }));
-
-          sessionsCountBadge.textContent = `${visibleSessions.length} جلسة متصلة`;
-
-          if (visibleSessions.length === 0) {
-            sessionsGrid.innerHTML = '<div class="col-span-full text-xs text-slate-400 py-4 text-center rounded-2xl border border-dashed border-slate-200">لا توجد جلسات مخصصة لحسابك حالياً.</div>';
+          const list = visibleSessionList().filter((x) => filterClass === "ALL" || x.className === filterClass);
+          sessionsCountBadge.textContent = `${list.filter((x) => x.status !== "closed").length} جلسة نشطة`;
+          if (!list.length) {
+            sessionsGrid.innerHTML = '<div class="col-span-full text-xs text-slate-400 py-4 text-center rounded-2xl border border-dashed border-slate-200">لا توجد جلسات حالياً ضمن نطاقك.</div>';
           } else {
-            sessionsGrid.innerHTML = visibleSessions.map((sess) => {
-              const attendeesSet = new Set();
-              onlineEntries
-                .filter((u) => u.role === "student" && (!u.sessionCode || String(u.sessionCode) === sess.sessionCode))
-                .forEach((u) => attendeesSet.add(u.userName));
-              appState.submissions
-                .filter((s) => !s.reopened && String(s.sessionCode) === sess.sessionCode && (filterClass === "ALL" || s.className === filterClass))
-                .forEach((s) => attendeesSet.add(s.studentName));
-
-              const attendeesArr = Array.from(attendeesSet);
-              const payloadAttr = encodeURIComponent(JSON.stringify(attendeesArr));
-
+            sessionsGrid.innerHTML = list.map((x) => {
+              const joined = entriesBySession[x.id] ? Object.keys(entriesBySession[x.id]).length : Number(x.counts?.joined) || 0;
+              const submitted = entriesBySession[x.id] ? Object.values(entriesBySession[x.id]).filter((e) => e.status === "submitted").length : Number(x.counts?.submitted) || 0;
+              const readonly = !(x.ownerId === m.id || x.coOwnerId === m.id) && m.roleType !== "owner_master";
+              const open = x.status !== "closed";
               return `
                 <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-mono text-xs font-black">رمز الجلسة: ${escapeHtml(sess.sessionCode)}</span>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black ${sess.isOpen ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}">
-                      ${sess.isOpen ? "مفتوحة" : "مغلقة"}
-                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-mono text-xs font-black">رمز الجلسة: ${escapeHtml(x.code)}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black ${open ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}">${open ? "مفتوحة" : "مغلقة"}</span>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-bold text-slate-700">
-                    <div>الصف / الشعبة: <span class="text-slate-950 font-black">${escapeHtml(sess.className)}</span></div>
-                    <div>رقم الاختبار: <span class="text-slate-950 font-black">${escapeHtml(sess.examTitle)}</span></div>
-                    <div class="sm:col-span-2">أستاذ الجلسة: <span class="text-slate-950 font-black">${escapeHtml(sess.teacherName)}</span></div>
+                    <div>الشعبة: <span class="text-slate-950 font-black">${escapeHtml(x.className)}</span></div>
+                    <div>الاختبار: <span class="text-slate-950 font-black">${escapeHtml(specLabel(x))}</span></div>
+                    <div class="sm:col-span-2">أستاذ الجلسة: <span class="text-slate-950 font-black">${escapeHtml(x.ownerName)}${x.coOwnerName ? " + " + escapeHtml(x.coOwnerName) : ""}</span></div>
+                    <div class="sm:col-span-2">دخل: <b>${joined}</b> • سلّم: <b>${submitted}</b> • المتوسط: <b>${sessionAvgText(x)}</b></div>
                   </div>
-                  ${canEmergencyClose() && sess.isOpen ? `<button type="button" onclick="closeSession('${escapeAttr(sess.id)}', 'إغلاق طارئ')" class="w-full py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">إغلاق طارئ</button>` : ""}
-                  <button type="button" onclick="openSessionAttendeesDrawer('${escapeAttr(sess.sessionCode)}', '${escapeAttr(sess.className)}', JSON.parse(decodeURIComponent('${payloadAttr}')))" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-between">
-                    <span>الطلبة الحاضرون في الجلسة (انقر لعرض الأسماء)</span>
-                    <span class="px-2 py-0.5 rounded-lg bg-slate-950/30 font-black">${attendeesArr.length}</span>
+                  ${canEmergencyClose() && open ? `<button type="button" onclick="closeSession('${escapeAttr(x.id)}', 'إغلاق طارئ')" class="w-full py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">إغلاق طارئ</button>` : ""}
+                  <button type="button" onclick="openSessionAttendeesFor('${escapeAttr(x.id)}')" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center justify-between">
+                    <span>عرض الطلبة الحاضرين (تحميل عند الطلب)</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-950/30 font-black">${joined}</span>
                   </button>
-                </div>
-              `;
+                  ${readonly ? '<div class="text-[11px] text-slate-500 font-bold">متابعة للقراءة فقط</div>' : ""}
+                </div>`;
             }).join("");
           }
         }
@@ -3882,16 +4703,18 @@
       const tbody = document.getElementById("submissionsTableBody");
       if (!tbody) return;
       if (scopedSubs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">لا توجد تسليمات مسجلة حتى الآن.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">لا توجد تسليمات ضمن الفترة المختارة.</td></tr>';
         return;
       }
-
-      tbody.innerHTML = scopedSubs.map((s) => `
+      const sorted = [...scopedSubs].sort((a, b) => Number(b.submittedAtMs || 0) - Number(a.submittedAtMs || 0));
+      tbody.innerHTML = sorted.map((s) => {
+        const sc = viewerScore(s);
+        return `
         <tr>
           <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(s.studentName)}</td>
           <td class="py-3 px-3">${escapeHtml(s.className)}</td>
-          <td class="py-3 px-3">${escapeHtml(s.examTitle)} (${escapeHtml(s.sessionCode)})</td>
-          <td class="py-3 px-3 font-extrabold text-emerald-700">${s.earnedPoints}/${s.totalPoints} (${s.percentage}%)</td>
+          <td class="py-3 px-3">${escapeHtml(s.examTitle)} (${escapeHtml(s.sessionCode)})${sc.sec ? ` — قسم ${escapeHtml(sc.sec)}` : (s.section ? ` — قسم ${escapeHtml(s.section)}` : "")}</td>
+          <td class="py-3 px-3 font-extrabold text-emerald-700">${sc.e}/${sc.t} (${sc.pct}%)</td>
           <td class="py-3 px-3">
             ${s.surveyCompleted
               ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">مكتمل</span>'
@@ -3902,8 +4725,8 @@
             <button type="button" onclick="reopenStudentAttempt('${s.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">إعادة فتح</button>
             <button type="button" onclick="deleteStudentSubmissionById('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">حذف</button>
           </td>
-        </tr>
-      `).join("");
+        </tr>`;
+      }).join("");
       renderSurveysFolderUI();
       if (!document.getElementById("tabAnalytics")?.classList.contains("hidden")) {
         renderStatisticalAndCrossAnalytics();
@@ -4487,10 +5310,10 @@
           <title>نسخة فارغة - ${escapeHtml(exam.title)}</title>
           <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
           <style>
-            @page { size: A4; margin: 16mm 16mm 24mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
+            @page { size: A4; margin: 10mm 10mm 20mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; background: #fff; }
-            .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+            .page-gap { padding: 9mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; } .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
             tr { break-inside: avoid; } thead { display: table-header-group; } .print-footer { display: none !important; }
             .top-header { display: grid; grid-template-columns: 1.15fr 1.35fr 1.15fr; align-items: start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; font-size: 12.5px; font-weight: 800; line-height: 1.65; }
             .right-org { text-align: right; }
@@ -4505,7 +5328,7 @@
           </style>
         </head>
         <body>
-          <div class="page-frame">
+          <div class="page-gap"><div class="page-frame">
             <div class="top-header">
               <div class="right-org">
                 <div>سلطنة عُمان</div>
@@ -4545,7 +5368,7 @@
               <span>منصة مباركي TIMSS-MBK — منصة التدريب</span>
               <span>تاريخ ووقت الطباعة: ${escapeHtml(printedAt)}</span>
             </div>
-          </div>
+          </div></div>
           <script>window.onload = function() { window.print(); };<\/script>
         </body>
         </html>
@@ -4666,7 +5489,14 @@
         return `
           <tr>
             <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}</td>
-            <td class="py-3 px-3">${escapeHtml(m.roleTitle)}</td>
+            <td class="py-3 px-3">${escapeHtml(m.roleTitle)}
+              ${m.roleType === "owner_master" || m.roleType === "principal" ? "" : `<div class="mt-1 text-[11px] text-slate-500 font-bold">الاختصاص:
+                <select onchange="setMemberSubject('${escapeAttr(m.id)}', this.value)" class="rounded-lg border border-slate-300 px-1.5 py-0.5 bg-white font-bold">
+                  <option value="" ${!m.subject ? "selected" : ""}>تلقائي (${escapeHtml(memberSubject({ ...m, subject: "" }) || "غير محدد")})</option>
+                  <option value="الرياضيات" ${m.subject === "الرياضيات" ? "selected" : ""}>الرياضيات</option>
+                  <option value="العلوم" ${m.subject === "العلوم" ? "selected" : ""}>العلوم</option>
+                </select></div>`}
+            </td>
             <td class="py-3 px-3">
               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isActive ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">
                 ${isActive ? "نشط" : "موقوف"}
@@ -4690,6 +5520,17 @@
           </tr>
         `;
       }).join("");
+    }
+
+    function setMemberSubject(memberId, subject) {
+      if (currentUser?.roleType !== "owner_master") return;
+      const m = appState.staff.find((x) => x.id === memberId);
+      if (!m) return;
+      m.subject = subject === "الرياضيات" || subject === "العلوم" ? subject : "";
+      saveLocalState();
+      if (db) rootRef().collection("timss_staff").doc(memberId).set({ subject: m.subject }, { merge: true }).catch(noteQuota);
+      showToast(`تم ضبط اختصاص (${m.name})`, "success");
+      renderOwnerStaffTable();
     }
 
     function toggleCalculator() {
@@ -4763,14 +5604,26 @@
       renderStaffManagementPanel();
     }
 
+    function showTestBanner() {
+      const b = document.createElement("div");
+      b.className = "fixed top-0 inset-x-0 z-[60] bg-fuchsia-700 text-white text-center text-xs font-extrabold py-1 no-print";
+      b.textContent = "وضع التجربة — بيانات منفصلة تماماً عن المنصة الحقيقية";
+      document.body.appendChild(b);
+    }
+
     window.addEventListener("DOMContentLoaded", async () => {
+      if (TEST_MODE) showTestBanner();
       await hydrateDefaultStaffHashes();
       saveLocalState();
       refreshAllUI();
-      restoreStaffSessionIfPresent();
-      setInterval(() => { try { renderChangeLogBox(); renderSessionsTab(); } catch (_) {} }, 3000);
-      setInterval(() => { try { if (currentUser?.role === "staff") Object.values(appState.sessions || {}).forEach(maybeAutoCloseSession); } catch (_) {} }, 60000);
       initFirebaseIfConfigured();
+      restoreStaffSessionIfPresent();
+      renderOutboxBanner();
+      setInterval(() => { try { if (currentUser?.role === "staff") renderSessionsTab(); } catch (_) {} }, 5000);
+      setInterval(() => { try { if (currentUser?.role === "staff") visibleSessionList().forEach(maybeAutoCloseSession); } catch (_) {} }, 30000);
+      setInterval(() => { try { flushOutbox(); } catch (_) {} }, 15000);
+      window.addEventListener("online", () => { try { flushOutbox(); } catch (_) {} });
+      flushOutbox();
     });
   </script>
 </body>
