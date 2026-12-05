@@ -808,6 +808,7 @@
       <!-- TAB 3: EXAMS BANK & AUTO-NUMBERED BUILDER -->
       <div id="tabExams" class="staff-tab-panel hidden space-y-6 no-print">
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div id="examMergeCard" class="hidden lg:col-span-3 bg-white rounded-3xl shadow-sm border border-amber-300 p-6 space-y-3"></div>
           <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 space-y-4">
             <h3 class="text-lg font-extrabold text-slate-900">بنك الاختبارات</h3>
             <p class="text-xs text-slate-500">يضم الاختبار الثابت TIMSS-MBK(1) والنماذج المضافة تلقائياً بالترقيم التسلسلي مع معاينة وطباعة نسخة فارغة واختيار نموذج الجلسة.</p>
@@ -823,6 +824,11 @@
             </div>
 
             <form onsubmit="handleCreateCustomExam(event)" class="space-y-4">
+              <div class="rounded-2xl bg-indigo-50/60 border border-indigo-200 p-3 space-y-1">
+                <label class="block text-xs font-extrabold text-indigo-900">نوع النموذج</label>
+                <select id="draftExamKind" onchange="onDraftKindChange()" class="w-full sm:w-1/2 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white"></select>
+                <p id="draftKindNote" class="text-[11px] font-bold text-indigo-800"></p>
+              </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">مدة الاختبار (بالدقائق)</label>
@@ -2532,8 +2538,9 @@
     function sessionPlan(sess, exam) {
       const spec = sess?.spec || { kind: "whole" };
       const secMin = Number(exam?.sectionMinutes) || 15;
-      if (spec.kind === "single") return { kind: "single", phases: [{ section: spec.section, minutes: secMin }], breakMin: 0 };
-      if (spec.kind === "full") return { kind: "full", phases: [{ section: "الرياضيات", minutes: secMin }, { section: "العلوم", minutes: secMin }], breakMin: Number(spec.breakMinutes) || 2 };
+      const minFor = (s) => Number(exam?.sectionMinutesBy?.[s]) || secMin;
+      if (spec.kind === "single") return { kind: "single", phases: [{ section: spec.section, minutes: minFor(spec.section) }], breakMin: 0 };
+      if (spec.kind === "full") return { kind: "full", phases: [{ section: "الرياضيات", minutes: minFor("الرياضيات") }, { section: "العلوم", minutes: minFor("العلوم") }], breakMin: Number(spec.breakMinutes) || 2 };
       return { kind: "whole", phases: [{ section: null, minutes: Number(exam?.durationMinutes) || 25 }], breakMin: 0 };
     }
 
@@ -3505,6 +3512,8 @@
             </div>
           </div>
 
+          <div id="ownerExamDeleteBox" class="rounded-2xl border border-rose-300 bg-rose-50/40 p-4 space-y-3"></div>
+
           <div class="overflow-x-auto">
             <table class="w-full text-right border-collapse text-xs sm:text-sm">
               <thead>
@@ -3522,6 +3531,8 @@
       `;
       updateSyncBadge(Boolean(db));
       renderOwnerStaffTable();
+      renderOwnerExamDelete();
+      refreshExamsIfStale();
     }
 
     function unmountOwnerControlPanel() {
@@ -3670,7 +3681,13 @@
       const ex = appState.exams.find((e) => e.id === examId);
       const hasBoth = ex && ex.questions.some((q) => q.section === "الرياضيات") && ex.questions.some((q) => q.section === "العلوم");
       let spec = { kind: "whole" }, co = null, ownerSection = "", coSection = "";
-      if (specVal.startsWith("single:")) {
+      if (ex && ex.examKind === "section") {
+        const sec = ex.section || ((ex.questions || [])[0]?.section) || "";
+        if (specVal === "full") { showToast("هذا اختبار قسم واحد؛ لا يصلح لجلسة القسمين", "error"); return; }
+        if (specVal.startsWith("single:") && specVal.split(":")[1] !== sec) { showToast(`هذا الاختبار يخص قسم ${sec} فقط`, "error"); return; }
+        spec = { kind: "single", section: sec };
+        ownerSection = sec;
+      } else if (specVal.startsWith("single:")) {
         if (!hasBoth) { showToast("هذا الاختبار لا يحتوي على قسمين منفصلين", "error"); return; }
         spec = { kind: "single", section: specVal.split(":")[1] };
         ownerSection = spec.section;
@@ -3700,6 +3717,11 @@
         counts: { joined: 0, submitted: 0 },
         summary: { n: 0, pctSum: 0, mathE: 0, mathT: 0, sciE: 0, sciT: 0, surveys: 0 }
       });
+      if (ex && !ex.isFixed && !ex.usedAt) {
+        ex.usedAt = createdAt;
+        saveLocalState();
+        if (db) rootRef().collection("timss_exams").doc(ex.id).update({ usedAt: createdAt }).catch(() => {});
+      }
       try { navigator.clipboard?.writeText(code)?.catch(() => {}); } catch (_) {}
       showToast(`تم إنشاء الجلسة ورمزها: ${code}`, "success");
     }
@@ -3834,7 +3856,7 @@
         <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
           <h3 class="text-lg font-extrabold text-slate-900">إنشاء جلسة جديدة</h3>
           <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <select id="newSessExam" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${appState.exams.map((e) => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.title)}</option>`).join("")}</select>
+            <select id="newSessExam" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${appState.exams.map((e) => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.title)}${e.examKind ? ` — ${escapeHtml(e.author || "")}` : ""}</option>`).join("")}</select>
             <select id="newSessClass" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${free.length ? free.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("") : '<option value="">لا توجد شعبة متاحة</option>'}</select>
             <select id="newSessSpec" onchange="onSpecChange()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">
               <option value="single:الرياضيات" ${keepSpec === "single:الرياضيات" ? "selected" : ""}>قسم الرياضيات فقط (١٥ د)</option>
@@ -4392,6 +4414,9 @@
         mountOwnerControlPanel();
       } else if (tabId === "tabStaffManagement" && ["principal", "lead_math", "lead_science"].includes(currentUser?.roleType)) {
         mountStaffManagementPanel();
+      } else if (tabId === "tabExams") {
+        renderExamsBankUI();
+        refreshExamsIfStale();
       }
       document.querySelectorAll("#staffTabsBar button").forEach((btn) => {
         btn.className = "px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 transition";
@@ -4953,6 +4978,11 @@
         return;
       }
 
+      const usedPts = draftSectionTotal(section);
+      if (usedPts + points > SECTION_POINTS) {
+        showToast(`قسم ${section}: المتبقي ${Math.max(0, SECTION_POINTS - usedPts)} من ${SECTION_POINTS} درجة، ولا يمكن إضافة سؤال بـ ${points}`, "error");
+        return;
+      }
       draftExamQuestions.push({
         id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         section,
@@ -4985,7 +5015,14 @@
     function renderDraftQuestionsList() {
       const el = document.getElementById("draftQuestionsList");
       if (!el) return;
-      el.innerHTML = draftExamQuestions.map((q, i) => `
+      const kv = document.getElementById("draftExamKind")?.value || "whole";
+      const shown = kv.startsWith("section:") ? [kv.split(":")[1]] : ["الرياضيات", "العلوم"];
+      const totals = shown.map((s) => {
+        const t = draftSectionTotal(s);
+        const cls = t === SECTION_POINTS ? "bg-emerald-100 text-emerald-800 border-emerald-300" : (t > SECTION_POINTS ? "bg-rose-100 text-rose-800 border-rose-300" : "bg-amber-100 text-amber-900 border-amber-300");
+        return `<span class="px-3 py-1 rounded-xl border ${cls}">${escapeHtml(s)}: ${t} / ${SECTION_POINTS} درجة${t < SECTION_POINTS ? ` — المتبقي ${SECTION_POINTS - t}` : (t === SECTION_POINTS ? " ✓" : "")}</span>`;
+      }).join("");
+      el.innerHTML = `<div class="flex flex-wrap gap-2 text-xs font-extrabold">${totals}</div>` + draftExamQuestions.map((q, i) => `
         <div class="flex items-center justify-between p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs font-bold">
           <span>${i + 1}. [${escapeHtml(q.section)} • ${escapeHtml(q.cognitive)}] ${escapeHtml(q.text)} (${q.points} د)</span>
           <button type="button" onclick="removeDraftQuestion(${i})" class="text-rose-600 hover:underline">حذف</button>
@@ -5194,35 +5231,352 @@
       renderClassesAndRosterUI();
     }
 
-    function handleCreateCustomExam(e) {
+    /* ===== اختبارات الأقسام والجمع ===== */
+    const EXAM_DOC_LIMIT = 900000;
+    const SECTION_POINTS = 20;
+    function draftSectionTotal(sec) { return draftExamQuestions.filter((q) => q.section === sec).reduce((a, q) => a + (Number(q.points) || 0), 0); }
+    function examDocBytes(o) { try { return new Blob([JSON.stringify(o)]).size; } catch (_) { return JSON.stringify(o).length; } }
+
+    function builderLockSection() {
+      const m = currentMember();
+      if (!m || ["owner_master", "principal"].includes(m.roleType)) return "";
+      return memberSubject(m);
+    }
+
+    function getNextSectionExamNumber(sec) {
+      let maxNum = 0;
+      (appState.exams || []).forEach((ex) => {
+        if (ex.examKind !== "section" || ex.section !== sec) return;
+        const mt = String(ex.title || ex.id || "").match(/\((\d+)\)\s*$/);
+        if (mt) { const n = parseInt(mt[1], 10); if (Number.isFinite(n) && n > maxNum) maxNum = n; }
+      });
+      return maxNum + 1;
+    }
+
+    function sectionExamTitle(sec, n) { return `TIMSS-MBK-${sec}(${n})`; }
+
+    async function allocExamId(startN, makeTitle) {
+      let n = startN;
+      for (let i = 0; i < 6; i++, n++) {
+        const t = makeTitle(n);
+        if ((appState.exams || []).some((x) => x.id === t)) continue;
+        if (db) {
+          try {
+            const d = await rootRef().collection("timss_exams").doc(t).get();
+            if (d.exists) continue;
+          } catch (_) { /* دون اتصال: يكفي الفحص المحلي */ }
+        }
+        return { id: t, n };
+      }
+      return { id: makeTitle(n), n };
+    }
+
+    function syncBuilderKindUI() {
+      const sel = document.getElementById("draftExamKind");
+      if (!sel) return;
+      const lock = builderLockSection();
+      const sig = lock ? `L:${lock}` : "F";
+      if (sel.dataset.sig === sig) return;
+      sel.dataset.sig = sig;
+      sel.innerHTML = lock
+        ? `<option value="section:${lock}">اختبار قسم ${lock} (اختصاصك)</option>`
+        : `<option value="whole">اختبار كامل (القسمان معاً)</option><option value="section:الرياضيات">اختبار قسم الرياضيات</option><option value="section:العلوم">اختبار قسم العلوم</option>`;
+      sel.dataset.prev = sel.value;
+      applyDraftKind();
+    }
+
+    function applyDraftKind() {
+      const sel = document.getElementById("draftExamKind");
+      const qs = document.getElementById("draftQSection");
+      if (!sel || !qs) return;
+      const v = sel.value;
+      const note = document.getElementById("draftKindNote");
+      const dur = document.getElementById("newExamDurationInput");
+      if (v.startsWith("section:")) {
+        const s = v.split(":")[1];
+        qs.innerHTML = `<option value="${s}">${s}</option>`;
+        if (note) note.textContent = "يُحفظ كاختبار قسم واحد باسمك، ثم يمكن جمعه مع اختبار القسم الآخر من بطاقة «جمع القسمين» أعلى الصفحة.";
+        if (dur) dur.value = "15";
+      } else {
+        qs.innerHTML = `<option value="الرياضيات">الرياضيات</option><option value="العلوم">العلوم</option>`;
+        if (note) note.textContent = "اختبار يضم القسمين معاً.";
+        if (dur) dur.value = "25";
+      }
+      renderDraftQuestionsList();
+    }
+
+    function onDraftKindChange() {
+      const sel = document.getElementById("draftExamKind");
+      if (!sel) return;
+      const v = sel.value;
+      if (v.startsWith("section:")) {
+        const s = v.split(":")[1];
+        if (draftExamQuestions.some((q) => q.section !== s)) {
+          showToast("احذف أسئلة القسم الآخر من القائمة أولاً", "error");
+          sel.value = sel.dataset.prev || "whole";
+          return;
+        }
+      }
+      sel.dataset.prev = v;
+      applyDraftKind();
+      renderExamsBankUI();
+    }
+
+    async function handleCreateCustomExam(e) {
       e.preventDefault();
       if (!draftExamQuestions.length) {
         showToast("أضف سؤالاً واحداً على الأقل قبل حفظ النموذج", "error");
         return;
       }
-      const autoTitle = `TIMSS-MBK(${getNextAutoExamNumber()})`;
-      const newExam = {
-        id: autoTitle,
-        title: autoTitle,
-        author: currentUser?.name || "معلم",
-        authorRole: currentUser?.roleTitle || "",
-        isFixed: false,
-        durationMinutes: Number(document.getElementById("newExamDurationInput").value) || 25,
-        description: document.getElementById("newExamDescInput").value.trim() || "نموذج تدريبي مضاف من بنك الاختبارات",
-        questions: [...draftExamQuestions]
-      };
-
-      appState.exams.push(newExam);
-      saveLocalState();
-      if (db) {
-        rootRef().collection("timss_exams").doc(newExam.id).set(newExam, { merge: true }).catch(() => {});
+      if (window._examSaving) return;
+      const kindVal = document.getElementById("draftExamKind")?.value || "whole";
+      const sec = kindVal.startsWith("section:") ? kindVal.split(":")[1] : "";
+      if (sec && draftExamQuestions.some((q) => q.section !== sec)) {
+        showToast(`هذا النموذج لقسم ${sec} فقط`, "error");
+        return;
       }
+      for (const s of Array.from(new Set(draftExamQuestions.map((q) => q.section)))) {
+        const t = draftSectionTotal(s);
+        if (t !== SECTION_POINTS) {
+          showToast(`مجموع درجات قسم ${s} هو ${t}؛ يجب أن يساوي ${SECTION_POINTS} تماماً قبل الحفظ`, "error");
+          return;
+        }
+      }
+      window._examSaving = true;
+      try {
+        const alloc = sec
+          ? await allocExamId(getNextSectionExamNumber(sec), (n) => sectionExamTitle(sec, n))
+          : await allocExamId(getNextAutoExamNumber(), (n) => `TIMSS-MBK(${n})`);
+        const autoTitle = alloc.id;
+        const dur = Number(document.getElementById("newExamDurationInput").value) || (sec ? 15 : 25);
+        const newExam = {
+          id: autoTitle,
+          title: autoTitle,
+          author: currentUser?.name || "معلم",
+          authorRole: currentUser?.roleTitle || "",
+          ...(sec ? { examKind: "section", section: sec, authorId: currentUser?.id || "", sectionMinutes: dur } : {}),
+          isFixed: false,
+          durationMinutes: dur,
+          description: document.getElementById("newExamDescInput").value.trim() || (sec ? `اختبار قسم ${sec}` : "نموذج تدريبي مضاف من بنك الاختبارات"),
+          questions: [...draftExamQuestions]
+        };
+        if (examDocBytes(newExam) > EXAM_DOC_LIMIT) {
+          showToast("حجم النموذج يتجاوز حد التخزين السحابي؛ صغّر الصور أو وزّع الأسئلة على نموذجين", "error");
+          return;
+        }
+        appState.exams.push(newExam);
+        saveLocalState();
+        if (db) {
+          rootRef().collection("timss_exams").doc(newExam.id).set(newExam, { merge: true }).catch((er) => {
+            noteQuota(er);
+            showToast("تعذر حفظ النموذج في السحابة؛ تحقق من الاتصال ثم أعد المحاولة", "error");
+          });
+        }
+        draftExamQuestions = [];
+        renderDraftQuestionsList();
+        document.getElementById("newExamDescInput").value = "";
+        showToast(`تم حفظ النموذج ${autoTitle} وإضافته إلى بنك الاختبارات`, "success");
+        refreshAllUI();
+      } finally { window._examSaving = false; }
+    }
 
-      draftExamQuestions = [];
-      renderDraftQuestionsList();
-      document.getElementById("newExamDescInput").value = "";
-      showToast(`تم حفظ النموذج ${autoTitle} وإضافته إلى بنك الاختبارات`, "success");
+    function refreshExamsIfStale(force) {
+      if (!db) return;
+      if (!force && Date.now() - (window._examsAt || 0) < 20000) return;
+      window._examsAt = Date.now();
+      cloudGetExams();
+    }
+
+    function canMergeExams() {
+      const m = currentMember();
+      return Boolean(m) && (m.roleType === "owner_master" || (m.roleType !== "principal" && Boolean(memberSubject(m))));
+    }
+
+    function renderExamMergeCard() {
+      const box = document.getElementById("examMergeCard");
+      if (!box) return;
+      if (!canMergeExams()) { box.classList.add("hidden"); return; }
+      box.classList.remove("hidden");
+      if (box.contains(document.activeElement) && /SELECT|INPUT|BUTTON/.test(document.activeElement.tagName)) return;
+      const m = currentMember();
+      const prevM = document.getElementById("mergeMathExam")?.value || "";
+      const prevS = document.getElementById("mergeSciExam")?.value || "";
+      const list = (s) => (appState.exams || []).filter((x) => x.examKind === "section" && x.section === s)
+        .sort((a, b) => (b.authorId === m.id) - (a.authorId === m.id));
+      const mk = (arr, prev) => arr.length
+        ? arr.map((x) => `<option value="${escapeAttr(x.id)}" ${x.id === prev ? "selected" : ""}>${escapeHtml(x.title)} — ${escapeHtml(x.author || "")} (${(x.questions || []).length} أسئلة)</option>`).join("")
+        : '<option value="">لا يوجد اختبار لهذا القسم بعد</option>';
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-lg font-extrabold text-slate-900">جمع القسمين في اختبار واحد (ترقيم تلقائي)</h3>
+          <button type="button" onclick="refreshExamsIfStale(true)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">تحديث القائمة من السحابة</button>
+        </div>
+        <p class="text-xs text-slate-600 font-bold">اختر اختبار قسم الرياضيات واختبار قسم العلوم؛ يُنشأ اختبار جديد باسم TIMSS-MBK(رقم تلقائي) مسجَّلاً باسم المعلمين معاً، وتبقى نسخة كل قسم كما هي لصاحبها لاستعمالها في جلسة «قسم واحد».</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold text-slate-700 mb-1">قسم الرياضيات</label><select id="mergeMathExam" onchange="updateMergePreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white">${mk(list("الرياضيات"), prevM)}</select></div>
+          <div><label class="block text-xs font-bold text-slate-700 mb-1">قسم العلوم</label><select id="mergeSciExam" onchange="updateMergePreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white">${mk(list("العلوم"), prevS)}</select></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="mergePreview" class="text-xs font-extrabold text-emerald-700"></div>
+          <button type="button" onclick="mergeSectionExams()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">جمع القسمين وحفظ الاختبار</button>
+        </div>`;
+      updateMergePreview();
+    }
+
+    function updateMergePreview() {
+      const el = document.getElementById("mergePreview");
+      if (!el) return;
+      const a = (appState.exams || []).find((x) => x.id === document.getElementById("mergeMathExam")?.value);
+      const b = (appState.exams || []).find((x) => x.id === document.getElementById("mergeSciExam")?.value);
+      const names = a && b ? (a.author === b.author ? a.author : `${a.author} + ${b.author}`) : "—";
+      el.textContent = `سيُسمّى: TIMSS-MBK(${getNextAutoExamNumber()}) — يُسجَّل باسم: ${names}`;
+    }
+
+    /* ===== حذف الاختبارات (بقيود) ===== */
+    async function examUsageCheck(examId) {
+      const out = { used: false, sessions: 0, subs: 0, unknown: false };
+      const ex = (appState.exams || []).find((x) => x.id === examId);
+      if (ex?.usedAt) out.used = true;
+      if (appState.settings?.examId === examId) out.used = true;
+      out.sessions = Object.values(appState.sessions || {}).filter((s) => s.examId === examId).length;
+      if (!db) { out.unknown = true; return out; }
+      try {
+        const d = await rootRef().collection("timss_exams").doc(examId).get();
+        if (d.exists && d.data()?.usedAt) out.used = true;
+        let ns = 0, nb = 0;
+        (await rootRef().collection("timss_sessions").where("examId", "==", examId).limit(50).get()).forEach(() => { ns++; });
+        (await rootRef().collection("timss_submissions").where("examId", "==", examId).limit(50).get()).forEach(() => { nb++; });
+        out.sessions = Math.max(out.sessions, ns);
+        out.subs = nb;
+      } catch (_) { out.unknown = true; }
+      if (out.sessions > 0 || out.subs > 0) out.used = true;
+      return out;
+    }
+
+    async function removeExamEverywhere(ex, logText) {
+      if (db) {
+        try { await rootRef().collection("timss_exams").doc(ex.id).delete(); }
+        catch (er) { noteQuota(er); showToast("تعذر الحذف من السحابة؛ لم يُحذف الاختبار", "error"); return false; }
+      }
+      appState.exams = (appState.exams || []).filter((x) => x.id !== ex.id);
+      if (appState.settings?.examId === ex.id) appState.settings.examId = appState.exams[0]?.id || "TIMSS-MBK(1)";
+      saveLocalState();
+      try { logChange(logText); } catch (_) {}
       refreshAllUI();
+      return true;
+    }
+
+    async function deleteOwnSectionExam(examId) {
+      const m = currentMember();
+      const ex = (appState.exams || []).find((x) => x.id === examId);
+      if (!m || !ex || ex.examKind !== "section" || ex.authorId !== m.id) { showToast("لا يمكنك حذف هذا الاختبار", "error"); return; }
+      if (window._examSaving) return;
+      if (!confirm(`حذف اختبار القسم «${ex.title}» (${(ex.questions || []).length} أسئلة) نهائياً؟\\nيُسمح بالحذف فقط قبل اعتماده في أي جلسة.`)) return;
+      window._examSaving = true;
+      try {
+        const u = await examUsageCheck(examId);
+        if (u.unknown) { showToast("تعذر التحقق من السحابة؛ أعد المحاولة عند توفر الاتصال", "error"); return; }
+        if (u.used) {
+          ex.usedAt = ex.usedAt || Date.now();
+          saveLocalState();
+          renderExamsBankUI();
+          showToast("لا يمكن الحذف: اعتُمد هذا الاختبار في جلسة، حفاظاً على مصداقية النتائج", "error");
+          return;
+        }
+        if (await removeExamEverywhere(ex, `حذف ${m.name} اختبار القسم ${ex.title} قبل اعتماده في أي جلسة`)) showToast(`تم حذف ${ex.title}`, "success");
+      } finally { window._examSaving = false; }
+    }
+
+    function renderOwnerExamDelete() {
+      const box = document.getElementById("ownerExamDeleteBox");
+      if (!box) return;
+      if (currentUser?.roleType !== "owner_master") { box.innerHTML = ""; return; }
+      if (box.contains(document.activeElement) && /SELECT|BUTTON/.test(document.activeElement.tagName)) return;
+      const prev = document.getElementById("ownerExamDeleteSel")?.value || "";
+      const list = (appState.exams || []).filter((x) => !x.isFixed);
+      box.innerHTML = `
+        <div class="text-sm font-extrabold text-rose-800">حذف اختبار — للطوارئ فقط (مثل وجود خطأ علمي)</div>
+        <p class="text-xs font-bold text-slate-700">لا يملك أحد غيرك حذف اختبار اعتُمد في جلسة. الحذف هنا نهائي، وقد تفقد تقارير الجلسات المرتبطة به تفاصيل الأسئلة، فاستعمله عند الضرورة فقط.</p>
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="ownerExamDeleteSel" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold bg-white">${list.length ? list.map((x) => `<option value="${escapeAttr(x.id)}" ${x.id === prev ? "selected" : ""}>${escapeHtml(x.title)} — ${escapeHtml(x.author || "")}${x.examKind === "combined" ? " (مجمَّع)" : ""}${x.usedAt ? " • معتمد في جلسة" : ""}</option>`).join("") : '<option value="">لا توجد اختبارات قابلة للحذف</option>'}</select>
+          <button type="button" onclick="ownerEmergencyDeleteExam()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-700 hover:bg-rose-800 text-white">حذف الاختبار المحدد</button>
+        </div>`;
+    }
+
+    async function ownerEmergencyDeleteExam() {
+      if (currentUser?.roleType !== "owner_master" || window._examSaving) return;
+      const id = document.getElementById("ownerExamDeleteSel")?.value;
+      const ex = (appState.exams || []).find((x) => x.id === id);
+      if (!ex || ex.isFixed) { showToast("اختر اختباراً قابلاً للحذف", "error"); return; }
+      window._examSaving = true;
+      try {
+        const u = await examUsageCheck(id);
+        if (u.unknown) { showToast("تعذر التحقق من السحابة؛ أعد المحاولة عند توفر الاتصال", "error"); return; }
+        const typed = prompt(`حذف طارئ للاختبار «${ex.title}»\\nالجلسات المرتبطة: ${u.sessions}${u.sessions >= 50 ? "+" : ""} • التسليمات: ${u.subs}${u.subs >= 50 ? "+" : ""}\\nقد تفقد تقارير هذه الجلسات تفاصيل الأسئلة.\\nللتأكيد اكتب اسم الاختبار تماماً:`);
+        if (typed === null || String(typed).trim() !== ex.title) { showToast("لم يتم تأكيد الحذف", "error"); return; }
+        if (await removeExamEverywhere(ex, `حذف طارئ لاختبار ${ex.title} بواسطة مدير المنصة (جلسات: ${u.sessions}، تسليمات: ${u.subs})`)) showToast(`تم حذف ${ex.title}`, "success");
+      } finally { window._examSaving = false; }
+    }
+
+    async function mergeSectionExams() {
+      const m = currentMember();
+      if (!m || !canMergeExams() || window._examSaving) return;
+      const mathEx = (appState.exams || []).find((x) => x.id === document.getElementById("mergeMathExam")?.value);
+      const sciEx = (appState.exams || []).find((x) => x.id === document.getElementById("mergeSciExam")?.value);
+      if (!mathEx || !sciEx || mathEx.examKind !== "section" || sciEx.examKind !== "section" || mathEx.section !== "الرياضيات" || sciEx.section !== "العلوم") {
+        showToast("اختر اختبار قسم الرياضيات واختبار قسم العلوم", "error");
+        return;
+      }
+      if (m.roleType !== "owner_master" && mathEx.authorId !== m.id && sciEx.authorId !== m.id) {
+        showToast("يجب أن يكون أحد الاختبارين من إعدادك", "error");
+        return;
+      }
+      window._examSaving = true;
+      try {
+        const take = (ex, s) => JSON.parse(JSON.stringify((ex.questions || []).filter((q) => q.section === s)));
+        const mq = take(mathEx, "الرياضيات"), sq = take(sciEx, "العلوم");
+        if (!mq.length || !sq.length) { showToast("كل اختبار قسم يجب أن يحتوي أسئلة", "error"); return; }
+        const sumPts = (arr) => arr.reduce((a, q) => a + (Number(q.points) || 0), 0);
+        const pm = sumPts(mq), ps = sumPts(sq);
+        if ((pm !== SECTION_POINTS || ps !== SECTION_POINTS) && !confirm(`مجموع درجات الرياضيات ${pm} والعلوم ${ps} (المطلوب ${SECTION_POINTS} لكل قسم). هل تريد المتابعة رغم ذلك؟`)) return;
+        const alloc = await allocExamId(getNextAutoExamNumber(), (n) => `TIMSS-MBK(${n})`);
+        const mMin = Number(mathEx.sectionMinutes || mathEx.durationMinutes) || 15;
+        const sMin = Number(sciEx.sectionMinutes || sciEx.durationMinutes) || 15;
+        const names = mathEx.author === sciEx.author ? (mathEx.author || "") : `${mathEx.author || ""} + ${sciEx.author || ""}`;
+        const exam = {
+          id: alloc.id,
+          title: alloc.id,
+          author: names,
+          authorRole: "اختبار مجمَّع (الرياضيات + العلوم)",
+          examKind: "combined",
+          authorIds: Array.from(new Set([mathEx.authorId, sciEx.authorId].filter(Boolean))),
+          parts: [
+            { section: "الرياضيات", authorId: mathEx.authorId || "", authorName: mathEx.author || "", sourceId: mathEx.id, sourceTitle: mathEx.title, minutes: mMin },
+            { section: "العلوم", authorId: sciEx.authorId || "", authorName: sciEx.author || "", sourceId: sciEx.id, sourceTitle: sciEx.title, minutes: sMin }
+          ],
+          isFixed: false,
+          durationMinutes: mMin + sMin,
+          sectionMinutes: mMin,
+          sectionMinutesBy: { "الرياضيات": mMin, "العلوم": sMin },
+          description: `اختبار مجمَّع من: ${mathEx.title} (الرياضيات) + ${sciEx.title} (العلوم)`,
+          questions: [...mq, ...sq]
+        };
+        if (examDocBytes(exam) > EXAM_DOC_LIMIT) {
+          showToast("حجم الاختبار المجمَّع يتجاوز حد التخزين السحابي؛ صغّر الصور في أحد القسمين", "error");
+          return;
+        }
+        appState.exams.push(exam);
+        saveLocalState();
+        if (db) {
+          rootRef().collection("timss_exams").doc(exam.id).set(exam, { merge: true }).catch((er) => {
+            noteQuota(er);
+            showToast("تعذر حفظ الاختبار المجمَّع في السحابة؛ تحقق من الاتصال ثم أعد المحاولة", "error");
+          });
+        }
+        try { logChange(`جمع اختبارين في ${exam.id} (${mathEx.title} + ${sciEx.title})`); } catch (_) {}
+        showToast(`تم إنشاء ${exam.id} مسجَّلاً باسم ${names}`, "success");
+        refreshAllUI();
+      } finally { window._examSaving = false; }
     }
 
     function selectExamForActiveSession(examId) {
@@ -5377,10 +5731,15 @@
     }
 
     function renderExamsBankUI() {
+      syncBuilderKindUI();
+      renderExamMergeCard();
+      try { renderOwnerExamDelete(); } catch (_) {}
       const nextPreview = document.getElementById("nextExamAutoTitlePreview");
       if (nextPreview) {
         const authorLabel = currentUser?.roleTitle ? `${currentUser.name} (${currentUser.roleTitle})` : (currentUser?.name || "");
-        nextPreview.textContent = `عنوان النموذج التالي تلقائياً: TIMSS-MBK(${getNextAutoExamNumber()}) — المُعدّ: ${authorLabel}`;
+        const kv = document.getElementById("draftExamKind")?.value || "whole";
+        const nextT = kv.startsWith("section:") ? sectionExamTitle(kv.split(":")[1], getNextSectionExamNumber(kv.split(":")[1])) : `TIMSS-MBK(${getNextAutoExamNumber()})`;
+        nextPreview.textContent = `عنوان النموذج التالي تلقائياً: ${nextT} — المُعدّ: ${authorLabel}`;
       }
 
       const listEl = document.getElementById("examsBankList");
@@ -5392,7 +5751,7 @@
         return `
           <div class="p-3.5 rounded-2xl border ${isSelected ? "border-emerald-500 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-black text-sm text-slate-900">${escapeHtml(ex.title)}</span>
+              <span class="font-black text-sm text-slate-900">${escapeHtml(ex.title)}${ex.examKind === "section" ? ` <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">قسم ${escapeHtml(ex.section || "")}</span>` : (ex.examKind === "combined" ? ' <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">مجمَّع</span>' : "")}</span>
               <span class="text-[11px] font-bold text-slate-500">${ex.questions.length} أسئلة • ${ex.durationMinutes} د</span>
             </div>
             <div class="text-xs text-slate-600">إعداد: ${escapeHtml(authorDisplay)}</div>
@@ -5407,6 +5766,15 @@
             <button type="button" onclick="selectExamForActiveSession('${escapeAttr(ex.id)}')" class="w-full py-1.5 rounded-xl ${isSelected ? "bg-emerald-600 text-white" : "bg-slate-900 hover:bg-slate-800 text-white"} text-xs font-extrabold transition">
               ${isSelected ? "معتمد للجلسة الحالية" : "اعتماد للجلسة الحالية"}
             </button>
+            ${(() => {
+              const mm = currentMember();
+              if (ex.examKind === "combined") return '<div class="text-[11px] font-bold text-slate-500">اختبار مجمَّع — محمي من الحذف</div>';
+              if (!(mm && ex.examKind === "section" && ex.authorId === mm.id)) return "";
+              const locked = ex.usedAt || Object.values(appState.sessions || {}).some((s) => s.examId === ex.id);
+              return locked
+                ? '<div class="text-[11px] font-bold text-slate-500">اعتُمد في جلسة — محمي من الحذف حفاظاً على مصداقية النتائج</div>'
+                : `<button type="button" onclick="deleteOwnSectionExam('${escapeAttr(ex.id)}')" class="w-full py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-xs font-extrabold">حذف (قبل اعتماده في جلسة فقط)</button>`;
+            })()}
           </div>
         `;
       }).join("");
