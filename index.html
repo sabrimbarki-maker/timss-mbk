@@ -30,6 +30,7 @@
       box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.45);
     }
 
+    @page { margin: 16mm 14mm 22mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
     @media print {
       .no-print {
         display: none !important;
@@ -570,22 +571,6 @@
             <div class="text-xs font-black text-slate-800">تفويض المتابعة المباشرة الشاملة للأعضاء (صلاحية مدير المدرسة):</div>
             <div id="principalDelegationChips" class="flex flex-wrap gap-2"></div>
           </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-              <div class="text-xs font-bold text-slate-500">عدد دخول الطلاب</div>
-              <div id="statStudentLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
-            </div>
-            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-              <div class="text-xs font-bold text-slate-500">عدد دخول أولياء الأمور</div>
-              <div id="statParentLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
-            </div>
-            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-              <div class="text-xs font-bold text-slate-500">عدد دخول المعلمين واللجنة</div>
-              <div id="statStaffLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
-            </div>
-          </div>
-
           <!-- Staff Presence Roster (Full monitor vs Teacher own session only) -->
           <div id="staffRosterPresenceContainer" class="space-y-2">
             <div class="text-xs font-black text-slate-700">حالة اتصال أعضاء الطاقم الآن:</div>
@@ -608,7 +593,7 @@
             </div>
           </div>
         </div>
-
+        <div class="hidden">
         <!-- SESSION SETTINGS -->
         <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 no-print">
           <h3 class="text-base sm:text-lg font-extrabold text-slate-900 mb-4">متابعة الشُعب</h3>
@@ -630,15 +615,30 @@
                 <option value="false">مغلقة مؤقتاً</option>
               </select>
             </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">تصفية المتابعة والنتائج حسب الشعبة</label>
-              <select id="monitorClassFilter" onchange="renderOverviewAndReports()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white font-bold"></select>
-            </div>
           </div>
         </div>
-
-        <!-- KPI Summary Cards -->
+        </div>
+        <!-- STATISTICS -->
+        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+          <h3 class="text-lg font-extrabold text-slate-900">الإحصاءات</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+              <div class="text-xs font-bold text-slate-500">عدد دخول الطلاب</div>
+              <div id="statStudentLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+              <div class="text-xs font-bold text-slate-500">عدد دخول أولياء الأمور</div>
+              <div id="statParentLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+              <div class="text-xs font-bold text-slate-500">عدد دخول المعلمين واللجنة</div>
+              <div id="statStaffLogins" class="text-2xl font-black text-slate-900 mt-1">0</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+              <div class="text-xs font-bold text-slate-500">عدد الجلسات المنجزة</div>
+              <div id="statCompletedSessions" class="text-2xl font-black text-slate-900 mt-1">0</div>
+            </div>
+          </div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <div class="text-xs font-bold text-slate-500">إجمالي التسليمات</div>
@@ -660,7 +660,17 @@
             <div id="kpiParentSurveys" class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">0</div>
           </div>
         </div>
+        </div>
+      </div>
 
+      <!-- TAB: STUDENT WORKS -->
+      <div id="tabWorks" class="staff-tab-panel hidden space-y-6">
+        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 no-print"><div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">تصفية المتابعة والنتائج حسب الشعبة</label>
+              <select id="monitorClassFilter" onchange="renderOverviewAndReports()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white font-bold"></select>
+            </div>
+        </div></div>
         <!-- RESULTS TABLE & PRINTABLE STUDENT REPORTS -->
         <div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3 no-print">
@@ -1181,6 +1191,9 @@
         member.clearedDefaultAt = ts;
         delete member.pin;
       }
+      delete defaultPinHashes[memberId];
+      const defItem = DEFAULT_STAFF.find((d) => d.id === memberId);
+      if (defItem) defItem.pinHash = "";
       saveLocalState();
     }
 
@@ -1677,6 +1690,7 @@
         }, () => {});
 
         rootRef().collection("timss_staff").onSnapshot((qs) => {
+          window.staffCloudReady = true;
           const list = [];
           qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
           const normalized = normalizeStaffCollection(list);
@@ -2292,10 +2306,11 @@
           <title>تقرير عمل الطالب - ${escapeHtml(sub.studentName)}</title>
           <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
           <style>
-            @page { size: A4; margin: 12mm; }
+            @page { size: A4; margin: 16mm 16mm 24mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 6px; background: #fff; }
-            .page-frame { border: 2px solid #0f172a; border-radius: 18px; padding: 16px 18px 14px; width: 100%; }
+            body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; background: #fff; }
+            .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+            tr { break-inside: avoid; } thead { display: table-header-group; } .print-footer { display: none !important; }
             .top-header { display: grid; grid-template-columns: 1.15fr 1.35fr 1.15fr; align-items: start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; font-size: 12.5px; font-weight: 800; line-height: 1.65; }
             .right-org { text-align: right; }
             .center-title { text-align: center; }
@@ -2572,6 +2587,14 @@
       const selectedId = document.getElementById("staffMemberSelect").value;
       const pinInputEl = document.getElementById("staffPinInput");
       const pin = pinInputEl.value.trim();
+      if (db && !window.staffCloudReady) {
+        for (let i = 0; i < 40 && !window.staffCloudReady; i++) await new Promise((r) => setTimeout(r, 100));
+        if (!window.staffCloudReady) {
+          errBox.textContent = "تعذّر التحقق من الرمز السري لعدم اكتمال المزامنة مع السحابة، تحقق من الاتصال وأعد المحاولة.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+      }
       const member = appState.staff.find((m) => m.id === selectedId);
 
       if (!member || !pin) {
@@ -2630,6 +2653,14 @@
         return;
       }
 
+      if (!isCustomLocked) {
+        pendingRecoveryMemberId = member.id;
+        document.getElementById("recoveryNewPinInput").value = "";
+        document.getElementById("recoveryConfirmPinInput").value = "";
+        document.getElementById("oneTimeRecoveryModal").classList.remove("hidden");
+        return;
+      }
+
       const nowTs = Math.max(Date.now(), memberTs, vaultTs);
       member.pinHash = enteredHash;
       member.pinUpdatedAt = isCustomLocked ? Math.max(nowTs, 1) : memberTs;
@@ -2667,6 +2698,10 @@
         return;
       }
 
+      if (newPin.length < 4 || newPin === INITIAL_CLEAR_PINS[member.id]) {
+        showToast("اختر رمزاً من ٤ خانات أو أكثر ويختلف عن الرمز الافتراضي", "error");
+        return;
+      }
       const newHash = await computePinHash(member.id, newPin);
       const nowTs = Date.now();
       applyCustomPinLock(member.id, newHash, nowTs);
@@ -2751,6 +2786,10 @@
         return;
       }
 
+      if (newPin.length < 4 || newPin === INITIAL_CLEAR_PINS[member.id]) {
+        showToast("اختر رمزاً من ٤ خانات أو أكثر ويختلف عن الرمز الافتراضي", "error");
+        return;
+      }
       const newHash = await computePinHash(member.id, newPin);
       const nowTs = Date.now();
       applyCustomPinLock(member.id, newHash, nowTs);
@@ -2915,7 +2954,7 @@
       do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (Object.values(appState.sessions).some((x) => String(x.code) === code));
       const ex = appState.exams.find((e) => e.id === examId);
       saveSession({ id, code, ownerId: currentUser.id, ownerName: currentUser.name, className: cls, examId, examTitle: ex?.title || examId, mode, status: "open", createdAt: Date.now(), startedAt: 0, lastSubmitAt: 0, lateAllowed: [] });
-      try { navigator.clipboard?.writeText(code); } catch (_) {}
+      try { navigator.clipboard?.writeText(code)?.catch(() => {}); } catch (_) {}
       showToast(`تم إنشاء الجلسة ورمزها: ${code}`, "success");
     }
 
@@ -3258,7 +3297,8 @@
       });
 
       tbody.innerHTML = visibleMembers.map((m) => {
-        const canDelete = m.roleType !== "owner_master" && (isPrincipal || isMemberInLeadSubject(m, currentUser.roleType));
+        const isSelf = m.id === currentUser.id;
+        const canDelete = !isSelf && m.roleType !== "owner_master" && (isPrincipal || isMemberInLeadSubject(m, currentUser.roleType));
         return `
           <tr>
             <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}</td>
@@ -3271,7 +3311,7 @@
             <td class="py-3 px-3">
               ${canDelete
                 ? `<button type="button" onclick="deleteStaffMemberByRole('${escapeAttr(m.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">حذف</button>`
-                : '<span class="text-xs text-slate-400">غير متاح</span>'}
+                : `<span class="text-xs text-slate-400">${isSelf ? "حسابك" : "غير متاح"}</span>`}
             </td>
           </tr>
         `;
@@ -3279,13 +3319,14 @@
     }
 
     function buildStaffTabsForCurrentUser() {
-      document.querySelector('button[onclick="generateNewSessionCode()"]')?.classList.toggle("hidden", currentUser?.roleType === "principal");
+      document.querySelectorAll('button[onclick="generateNewSessionCode()"]').forEach((b) => b.remove());
       document.getElementById("staffActiveSessionBadge")?.parentElement?.classList.add("hidden");
       ["sessionExamSelect", "sessionTargetClassSelect", "sessionStatusSelect"].forEach((id) => document.getElementById(id)?.parentElement?.classList.add("hidden"));
       const bar = document.getElementById("staffTabsBar");
       bar.innerHTML = "";
       const tabs = [
-        { id: "tabOverview", label: "المتابعة والتقارير" },
+        { id: "tabOverview", label: "المتابعة والإحصاءات" },
+        { id: "tabWorks", label: "أعمال الطلاب" },
         { id: "tabAnalytics", label: "التحليل الإحصائي والربطي" },
         { id: "tabSurveys", label: "سجل الاستبيانات (الطلاب وأولياء الأمور)" },
         ...(currentUser?.roleType !== "principal" ? [{ id: "tabSessions", label: "جلساتي" }] : []),
@@ -3726,6 +3767,8 @@
         document.getElementById("statParentLogins").textContent = String(sumRoleLogins("parent"));
         document.getElementById("statStaffLogins").textContent = String(sumRoleLogins("staff"));
         document.getElementById("statStudentLogins").closest(".grid")?.classList.toggle("hidden", !isManagerUser());
+        const cs = document.getElementById("statCompletedSessions");
+        if (cs) cs.textContent = String(Object.values(appState.sessions || {}).filter((x) => x.status === "closed").length);
 
         const delBox = document.getElementById("principalDelegationBox");
         const delChips = document.getElementById("principalDelegationChips");
@@ -4217,12 +4260,12 @@
       const role = currentUser?.roleType;
       let box = document.getElementById("changeLogBox");
       if (role !== "principal" && role !== "owner_master") { if (box) box.classList.add("hidden"); return; }
-      const anchor = document.getElementById("staffRosterPresenceContainer");
+      const anchor = document.getElementById("tabClasses");
       if (!box && anchor) {
         box = document.createElement("div");
         box.id = "changeLogBox";
-        box.className = "space-y-2";
-        anchor.parentElement.insertBefore(box, anchor);
+        box.className = "space-y-2 bg-white rounded-3xl shadow-sm border border-slate-200 p-5 no-print";
+        anchor.insertBefore(box, anchor.firstChild);
       }
       if (!box) return;
       box.classList.remove("hidden");
@@ -4444,10 +4487,11 @@
           <title>نسخة فارغة - ${escapeHtml(exam.title)}</title>
           <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
           <style>
-            @page { size: A4; margin: 12mm; }
+            @page { size: A4; margin: 16mm 16mm 24mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } @bottom-right { content: "منصة مباركي TIMSS-MBK — منصة التدريب"; font: 700 10px Cairo, Tahoma, sans-serif; color: #475569; } }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 6px; background: #fff; }
-            .page-frame { border: 2px solid #0f172a; border-radius: 18px; padding: 16px 18px 14px; width: 100%; }
+            body { font-family: 'Cairo', Tahoma, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; background: #fff; }
+            .page-frame { border: 2px solid #0f172a; border-radius: 16px; padding: 12px 14px; width: 100%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+            tr { break-inside: avoid; } thead { display: table-header-group; } .print-footer { display: none !important; }
             .top-header { display: grid; grid-template-columns: 1.15fr 1.35fr 1.15fr; align-items: start; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; font-size: 12.5px; font-weight: 800; line-height: 1.65; }
             .right-org { text-align: right; }
             .center-title { text-align: center; }
