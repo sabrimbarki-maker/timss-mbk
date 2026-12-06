@@ -174,22 +174,22 @@
 
         <!-- STUDENT LOGIN FORM -->
         <form id="studentLoginCard" onsubmit="handleStudentLogin(event)" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="space-y-4">
             <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">الشعبة الدراسية</label>
-              <select id="studentClassSelect" required onchange="populateStudentNameDropdown()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"></select>
+              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">رمز الجلسة (٦ خانات) — أدخله أولاً</label>
+              <input id="studentSessionCodeInput" type="text" inputmode="numeric" autocomplete="off" required maxlength="6" oninput="onStudentCodeInput()" placeholder="مثال: 202608" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-black text-slate-900 tracking-widest" />
             </div>
-            <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">اسم الطالب</label>
-              <select id="studentNameSelect" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"></select>
+            <div id="studentFoundBox" class="hidden space-y-3">
+              <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-extrabold text-emerald-800">الشعبة: <span id="studentFoundClass"></span></div>
+              <div>
+                <label class="block text-xs font-extrabold text-slate-700 mb-1.5">اختر اسمك</label>
+                <select id="studentNameSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"></select>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">رمز الجلسة (٦ خانات)</label>
-              <input id="studentSessionCodeInput" type="text" required maxlength="6" placeholder="مثال: 202608" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-black text-slate-900 tracking-widest" />
-            </div>
+            <select id="studentClassSelect" class="hidden" tabindex="-1" aria-hidden="true" onchange="populateStudentNameDropdown()"></select>
           </div>
 
-          <div id="studentLoginError" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 text-xs font-bold"></div>
+                    <div id="studentLoginError" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 text-xs font-bold"></div>
 
           <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow transition">
             بدء الاختبار
@@ -222,14 +222,19 @@
         <form id="staffLoginCard" onsubmit="handleStaffLogin(event)" class="hidden rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">العضو / الصفة</label>
-              <select id="staffMemberSelect" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"></select>
+              <label class="block text-xs font-extrabold text-slate-700 mb-1.5">معرّف العضو (٦ أرقام)</label>
+              <input id="staffLoginIdInput" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 482915" dir="ltr" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 tracking-widest" />
             </div>
             <div>
               <label class="block text-xs font-extrabold text-slate-700 mb-1.5">الرمز السري</label>
               <input id="staffPinInput" type="password" autocomplete="off" required placeholder="أدخل الرمز السري" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900" />
             </div>
           </div>
+          <div id="staffLegacyWrap" class="hidden">
+            <label class="block text-xs font-extrabold text-slate-700 mb-1.5">العضو / الصفة (دخول انتقالي بلا معرّف)</label>
+            <select id="staffMemberSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"></select>
+          </div>
+          <button type="button" id="staffLegacyToggle" onclick="toggleLegacyStaffSelect()" class="text-[11px] text-slate-400 underline">الدخول القديم (انتقالي)</button>
 
           <div id="staffLoginError" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 text-xs font-bold"></div>
 
@@ -404,12 +409,13 @@
             <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">تم إكمال الاختبار والاستبيان</span>
             <h3 id="completedStudentHeading" class="text-xl font-black text-slate-900 mt-2"></h3>
           </div>
-          <button type="button" onclick="printCurrentStudentReport()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold no-print">
-            طباعة تقرير الطالب
+          <button type="button" onclick="logoutCurrentUser()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold no-print">
+            خروج الآن
           </button>
         </div>
 
         <div id="completedStudentSummaryBody" class="space-y-4"></div>
+        <div id="studentExitCountdown" class="text-xs font-extrabold text-slate-500 text-center no-print"></div>
       </div>
     </section>
 
@@ -711,6 +717,10 @@
               <tbody id="submissionsTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
+          <div id="worksMoreWrap" class="hidden no-print flex items-center justify-center pt-3">
+            <button type="button" onclick="loadMoreWorks()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">⬇ تحميل المزيد من الأعمال الأقدم</button>
+          </div>
+          <div class="no-print text-center pt-2"><button type="button" onclick="worksReload()" class="text-[11px] text-slate-400 underline">إعادة تحميل كاملة</button></div>
         </div>
       </div>
 
@@ -978,6 +988,7 @@
         <button type="button" onclick="closeSelfPinModal()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">إغلاق</button>
       </div>
       <p class="text-xs text-slate-500">يمكنك تحديث رمز ولوجك الشخصي؛ وسيتم إلغاء الرمز السابق فوراً واعتماد الرمز الجديد فقط.</p>
+      <div id="selfLoginIdLine" class="hidden text-sm font-black text-slate-900"></div>
       <form onsubmit="handleSelfPinChangeSubmit(event)" class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">الرمز السري الحالي</label>
@@ -1121,7 +1132,13 @@
       }, true);
     })();
 
-    async function computePinHash(memberId, rawPin) {
+    function normDigits(s) {
+      return String(s == null ? "" : s)
+        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+    }
+    async function computePinHash(memberId, rawPin) { return computePinHashRaw(memberId, normDigits(rawPin)); }
+    async function computePinHashRaw(memberId, rawPin) {
       const payload = `${VAULT_PEPPER}:${String(memberId || "").trim()}:${String(rawPin || "").trim()}`;
       if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
         const encoded = new TextEncoder().encode(payload);
@@ -1709,9 +1726,18 @@
     let sessionQueryParts = {};
     let studentSessUnsub = null;
     let studentHbTimer = null;
-    let worksState = { period: "today", loadedAt: 0, loading: false, timer: null };
+    let worksState = { period: "today", loadedAt: 0, loading: false, timer: null, sig: {}, pages: 1, hasMore: false, cursor: null, newestId: "", loadedPages: 0, full: false, inited: false, hydrate: true, dirty: false };
 
     function safeKey(s) { return String(s || "").replace(/[^\w؀-ۿ]+/g, "_"); }
+    function getDeviceId() {
+      const k = "TIMSS_MBK_DEVID" + KSUF;
+      try {
+        let v = localStorage.getItem(k);
+        if (!v) { v = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem(k, v); }
+        return v;
+      } catch (_) { return "d_unknown"; }
+    }
+    let entryFirstSnap = {}, conflictSeen = {};
     function entryId(sessId, cls, name) { return `${sessId}__${safeKey(cls)}__${safeKey(name)}`; }
     function fvInc(n) { return firebase.firestore.FieldValue.increment(n); }
     function isQuotaErr(e) { return !!e && (e.code === "resource-exhausted" || /quota/i.test(String(e.message || ""))); }
@@ -1744,9 +1770,11 @@
       liveUnsubs.forEach((f) => { try { f(); } catch (_) {} });
       liveUnsubs = [];
       entriesBySession = {};
+      entryFirstSnap = {}; conflictSeen = {};
       entryUnsubs = {};
       sessionQueryParts = {};
       if (worksState.timer) { clearInterval(worksState.timer); worksState.timer = null; }
+      worksState.inited = false; worksState.full = false;
     }
 
     /* ---- قراءات لمرة واحدة (بوابة الدخول) ---- */
@@ -1836,6 +1864,12 @@
         qs.forEach((doc) => list.push({ id: doc.id, ...doc.data() }));
         reconcileVaultWithCloud(list);
         const normalized = normalizeStaffCollection(list);
+        normalized.forEach((m) => {
+          const raw = list.find((x) => x.id === m.id);
+          m.loginId = raw && raw.loginId ? String(raw.loginId) : "";
+          m.mustChangePin = Boolean(raw && raw.mustChangePin);
+        });
+        purgeLegacyPlainPins(list);
         appState.staff = normalized;
         window.staffCloudReady = true;
         saveLocalState();
@@ -1929,7 +1963,16 @@
           entriesBySession[s.id] = entriesBySession[s.id] || {};
           entryUnsubs[s.id] = rootRef().collection("timss_entries").where("sessionId", "==", s.id).onSnapshot((qs) => {
             const map = {};
-            qs.forEach((d) => { map[d.id] = d.data(); });
+            const first = !entryFirstSnap[s.id];
+            entryFirstSnap[s.id] = true;
+            qs.forEach((d) => {
+              const x = d.data();
+              map[d.id] = x;
+              const n = Number(x.conflicts) || 0;
+              const seen = conflictSeen[d.id];
+              if (!first && n > (seen === undefined ? 0 : seen)) showToast(`⚠️ ${x.studentName}: مُنعت محاولة دخول بهذا الاسم من جهاز آخر — تحقق شفوياً، وإن كان صاحب الاسم اضغط «تحرير الجهاز»`, "error");
+              conflictSeen[d.id] = n;
+            });
             entriesBySession[s.id] = map;
             try { renderSessionsTab(); const cur = appState.sessions[s.id]; if (cur && canControlSession(cur)) maybeAutoCloseSession(cur); } catch (_) {}
           }, (e) => noteQuota(e));
@@ -1972,6 +2015,14 @@
           try { renderChangeLogBox(); } catch (_) {}
         }, (e) => noteQuota(e)));
       }
+      if (m.roleType === "owner_master") {
+        addUnsub(rootRef().collection("timss_owner_log").orderBy("at", "desc").limit(20).onSnapshot((qs) => {
+          const l = [];
+          qs.forEach((d) => l.push(d.data()));
+          window.ownerLogList = l;
+          try { renderOwnerLogBox(); } catch (_) {}
+        }, (e) => noteQuota(e)));
+      }
       cloudGetRosters(true);
       cloudGetExams();
       cloudGetMeta();
@@ -1982,7 +2033,10 @@
         if (document.hidden || currentUser?.role !== "staff") return;
         if (!document.getElementById("tabWorks")?.classList.contains("hidden") ||
             !document.getElementById("tabAnalytics")?.classList.contains("hidden") ||
-            !document.getElementById("tabSurveys")?.classList.contains("hidden")) loadWorks(false);
+            !document.getElementById("tabSurveys")?.classList.contains("hidden")) {
+          worksState.full = document.getElementById("tabWorks")?.classList.contains("hidden");
+          loadWorks(false);
+        }
         if (!document.getElementById("tabOverview")?.classList.contains("hidden")) refreshStaffPresence();
       }, 60000);
     }
@@ -2012,6 +2066,201 @@
       return Object.values(out);
     }
 
+    /* ---- الأعمال: تبقى في الصفحة، والتحديث يجلب الجديد فقط، والتحميل الأول محدود ---- */
+    const WORKS_PAGE = 30, WORKS_PAGE_SESS = 10;
+    function worksResetStore() {
+      appState.submissions = [];
+      Object.assign(worksState, { sig: {}, pages: 1, hasMore: false, cursor: null, newestId: "", loadedPages: 0, loadedAt: 0, inited: true, hydrate: true, dirty: false });
+    }
+    function sessSig(s) {
+      const sm = s.summary || {}, c = s.counts || {};
+      return [sm.n || 0, sm.surveys || 0, c.submitted || 0, s.lastSubmitAt || 0, s.status || ""].join("|");
+    }
+    async function fetchSubsBySessions(ids) {
+      const out = {};
+      ids.forEach((id) => { out[id] = []; });
+      for (const part of chunk10(ids)) {
+        const qs = await rootRef().collection("timss_submissions").where("sessionId", "in", part).get();
+        qs.forEach((d) => { const x = { id: d.id, ...d.data() }; (out[x.sessionId] = out[x.sessionId] || []).push(x); });
+      }
+      return out;
+    }
+    function mergeSessionSubs(sessionId, list) {
+      worksState.dirty = true;
+      appState.submissions = appState.submissions.filter((x) => x.sessionId !== sessionId).concat(list);
+    }
+    function upsertSubs(list) {
+      worksState.dirty = true;
+      const have = new Map(appState.submissions.map((x) => [x.id, x]));
+      list.forEach((x) => have.set(x.id, x));
+      appState.submissions = [...have.values()];
+    }
+    function mergeSessionDocs(list) {
+      list.forEach((s) => { appState.sessions[s.id] = { ...(appState.sessions[s.id] || {}), ...s }; });
+    }
+    async function refreshChangedSessions(sessions, onlyKnown) {
+      const todo = sessions.filter((s) => worksState.sig[s.id] !== undefined && worksState.sig[s.id] !== sessSig(s));
+      if (!todo.length) return;
+      const got = await fetchSubsBySessions(todo.map((s) => s.id));
+      todo.forEach((s) => { mergeSessionSubs(s.id, got[s.id] || []); worksState.sig[s.id] = sessSig(s); });
+    }
+
+    async function loadWorksBySessions() {
+      const period = worksState.period;
+      const sessions = await getScopedSessions(periodStartMs(period === "all" ? "14" : period));
+      mergeSessionDocs(sessions);
+      const list = sessions.slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      const capWorks = worksState.full ? Infinity : worksState.pages * WORKS_PAGE;
+      const capSess = worksState.full ? Infinity : worksState.pages * WORKS_PAGE_SESS;
+      const target = []; let acc = 0;
+      for (const s of list) {
+        if (target.length && (acc >= capWorks || target.length >= capSess)) break;
+        target.push(s); acc += Math.max(1, Number((s.summary || {}).n) || 0);
+      }
+      const targetIds = new Set(target.map((s) => s.id));
+      const todo = list.filter((s) => (targetIds.has(s.id) || worksState.sig[s.id] !== undefined) && worksState.sig[s.id] !== sessSig(s));
+      if (todo.length) {
+        const got = await fetchSubsBySessions(todo.map((s) => s.id));
+        todo.forEach((s) => { mergeSessionSubs(s.id, got[s.id] || []); worksState.sig[s.id] = sessSig(s); });
+      }
+      worksState.hasMore = list.some((s) => worksState.sig[s.id] === undefined);
+    }
+
+    async function loadWorksAll() {
+      const col = rootRef().collection("timss_submissions");
+      const FP = firebase.firestore.FieldPath.documentId();
+      if (!worksState.newestId) {
+        const qs = await col.orderBy(FP, "desc").limit(WORKS_PAGE).get();
+        const list = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+        upsertSubs(list);
+        worksState.cursor = qs.docs.length ? qs.docs[qs.docs.length - 1] : null;
+        worksState.newestId = qs.docs.length ? qs.docs[0].id : "";
+        worksState.hasMore = qs.docs.length === WORKS_PAGE;
+        worksState.loadedPages = 1;
+      } else {
+        const qs = await col.orderBy(FP).startAfter(worksState.newestId).get();
+        if (qs.docs.length) {
+          upsertSubs(qs.docs.map((d) => ({ id: d.id, ...d.data() })));
+          worksState.newestId = qs.docs[qs.docs.length - 1].id;
+        }
+      }
+      while (worksState.hasMore && worksState.cursor && (worksState.full || worksState.loadedPages < worksState.pages)) {
+        const qs = await col.orderBy(FP, "desc").startAfter(worksState.cursor).limit(WORKS_PAGE).get();
+        upsertSubs(qs.docs.map((d) => ({ id: d.id, ...d.data() })));
+        if (qs.docs.length) worksState.cursor = qs.docs[qs.docs.length - 1];
+        worksState.hasMore = qs.docs.length === WORKS_PAGE;
+        worksState.loadedPages++;
+      }
+      try {
+        const ss = await getScopedSessions(periodStartMs("14"));
+        mergeSessionDocs(ss);
+        ss.forEach((s) => { if (worksState.sig[s.id] === undefined) { worksState.sig[s.id] = sessSig(s); worksState.dirty = true; } });
+        await refreshChangedSessions(ss);
+      } catch (_) {}
+    }
+
+    /* ---- ذاكرة محلية للأعمال (IndexedDB): تُعرض فوراً، والتحديث يجلب المتغيّر فقط ---- */
+    let wcDbPromise = null;
+    function wcOpen() {
+      if (wcDbPromise) return wcDbPromise;
+      wcDbPromise = new Promise((resolve) => {
+        try {
+          if (typeof indexedDB === "undefined") return resolve(null);
+          const rq = indexedDB.open("TIMSS_MBK_WORKS" + KSUF, 1);
+          rq.onupgradeneeded = () => {
+            const d = rq.result;
+            if (!d.objectStoreNames.contains("subs")) d.createObjectStore("subs", { keyPath: "k" });
+            if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta", { keyPath: "k" });
+          };
+          rq.onsuccess = () => resolve(rq.result);
+          rq.onerror = () => resolve(null);
+          rq.onblocked = () => resolve(null);
+        } catch (_) { resolve(null); }
+      });
+      return wcDbPromise;
+    }
+    function wcReq(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+    function wcRange(mid) { return IDBKeyRange.bound(mid + "|", mid + "|￿"); }
+    async function wcLoad(mid) {
+      const d = await wcOpen();
+      if (!d) return null;
+      try {
+        const tx = d.transaction(["subs", "meta"], "readonly");
+        const rows = await wcReq(tx.objectStore("subs").getAll(wcRange(mid)));
+        const meta = await wcReq(tx.objectStore("meta").get(mid));
+        return { subs: rows.map((r) => r.v), meta: (meta && meta.v) || {} };
+      } catch (_) { return null; }
+    }
+    async function wcSave(mid, subs, meta) {
+      const d = await wcOpen();
+      if (!d) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = d.transaction(["subs", "meta"], "readwrite");
+          const st = tx.objectStore("subs");
+          st.delete(wcRange(mid));
+          subs.forEach((x) => { st.put({ k: mid + "|" + x.id, v: JSON.parse(JSON.stringify(x)) }); });
+          tx.objectStore("meta").put({ k: mid, v: meta });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = tx.onabort = () => resolve(false);
+        } catch (_) { resolve(false); }
+      });
+    }
+    async function wcClear(mid) {
+      const d = await wcOpen();
+      if (!d || !mid) return;
+      try {
+        const tx = d.transaction(["subs", "meta"], "readwrite");
+        tx.objectStore("subs").delete(wcRange(mid));
+        tx.objectStore("meta").delete(mid);
+      } catch (_) {}
+    }
+    async function wcPersist() {
+      const m = currentMember();
+      if (!m || !db || currentUser?.role !== "staff") return;
+      const modeA = (worksState.period === "all" && isManagerLike(m) && worksState.newestId)
+        ? { newestId: worksState.newestId, cursorId: worksState.cursor ? (worksState.cursor.id || String(worksState.cursor)) : "", hasMore: Boolean(worksState.hasMore) }
+        : null;
+      const ok = await wcSave(m.id, appState.submissions, { sig: worksState.sig, modeA, savedAt: Date.now() });
+      if (ok) worksState.dirty = false;
+    }
+    async function worksHydrate(m) {
+      const c = await wcLoad(m.id);
+      if (!c || !c.subs.length) return;
+      const have = new Map(appState.submissions.map((x) => [x.id, x]));
+      c.subs.forEach((x) => { if (!have.has(x.id)) have.set(x.id, x); });
+      appState.submissions = [...have.values()];
+      Object.assign(worksState.sig, c.meta.sig || {});
+      const n = c.subs.length;
+      const a = c.meta.modeA;
+      if (worksState.period === "all" && isManagerLike(m)) {
+        if (a && a.newestId && !worksState.newestId) {
+          worksState.newestId = a.newestId;
+          worksState.cursor = a.cursorId || null;
+          worksState.hasMore = Boolean(a.hasMore);
+          worksState.loadedPages = Math.max(1, Math.floor(n / WORKS_PAGE));
+          worksState.pages = worksState.loadedPages;
+        }
+      } else {
+        worksState.pages = Math.max(1, Math.floor(n / WORKS_PAGE));
+      }
+      const label = document.getElementById("worksLoadStatus");
+      if (label) label.textContent = "معروض من الذاكرة المحلية — جارٍ التحديث…";
+      renderOverviewAndReports();
+    }
+
+    function updateWorksMore() {
+      document.getElementById("worksMoreWrap")?.classList.toggle("hidden", !worksState.hasMore);
+    }
+    function loadMoreWorks() { worksState.pages++; loadWorks(true); }
+    function worksReload() {
+      const m = currentMember();
+      if (m) wcClear(m.id);
+      worksResetStore();
+      worksState.hydrate = false;
+      loadWorks(true);
+    }
+
     async function loadWorks(force) {
       const m = currentMember();
       if (!m) return;
@@ -2021,23 +2270,15 @@
       const label = document.getElementById("worksLoadStatus");
       if (label) label.textContent = "جارٍ التحميل…";
       try {
-        const period = worksState.period;
-        let subs = [];
-        if (period === "all" && isManagerLike(m)) {
-          const qs = await rootRef().collection("timss_submissions").get();
-          qs.forEach((d) => subs.push({ id: d.id, ...d.data() }));
-        } else {
-          const sessions = await getScopedSessions(periodStartMs(period === "all" ? "14" : period));
-          sessions.forEach((s) => { appState.sessions[s.id] = { ...(appState.sessions[s.id] || {}), ...s }; });
-          for (const ids of chunk10(sessions.map((s) => s.id))) {
-            const qs = await rootRef().collection("timss_submissions").where("sessionId", "in", ids).get();
-            qs.forEach((d) => subs.push({ id: d.id, ...d.data() }));
-          }
-        }
-        appState.submissions = subs;
+        if (!worksState.inited) worksResetStore();
+        if (worksState.hydrate) { worksState.hydrate = false; try { await worksHydrate(m); } catch (_) {} }
+        if (worksState.period === "all" && isManagerLike(m)) await loadWorksAll();
+        else await loadWorksBySessions();
         worksState.loadedAt = Date.now();
+        if (worksState.dirty) { try { await wcPersist(); } catch (_) {} }
         if (label) label.textContent = `آخر تحديث: ${new Date().toLocaleTimeString("ar")}`;
         renderOverviewAndReports();
+        updateWorksMore();
       } catch (e) {
         noteQuota(e);
         if (label) label.textContent = "تعذّر التحميل";
@@ -2046,6 +2287,7 @@
 
     function setWorksPeriod(p) {
       worksState.period = p;
+      worksResetStore();
       if (document.getElementById("worksPeriodSelect")) document.getElementById("worksPeriodSelect").value = p;
       ensurePeriodSessions().then(() => loadWorks(true));
     }
@@ -2101,7 +2343,7 @@
       const s = appState.sessions[sessId];
       if (!s) return;
       const list = entriesBySession[sessId] ? Object.values(entriesBySession[sessId]) : await loadSessionEntriesOnce(sessId);
-      openSessionAttendeesDrawer(s.code, s.className, list.map((x) => x.studentName + (x.status === "submitted" ? " ✓" : "")));
+      openSessionAttendeesDrawer(s.code, s.className, list.map((x) => x.studentName + (x.status === "submitted" ? " ✓" : "") + (Number(x.conflicts) > 0 ? " ⚠️ جهاز آخر" : "")));
     }
 
     async function recalcSessionCounters(sessId) {
@@ -2139,20 +2381,61 @@
     /* ---- صندوق الصادر المحلي (A6) ---- */
     const OUTBOX_KEY = "TIMSS_MBK_OUTBOX_V1" + KSUF;
     function loadOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || "[]"); } catch (_) { return []; } }
+    let outboxInfo = { tries: 0, err: "", since: 0, subOk: false, surveyOk: false };
+    function queueOutbox(item) {
+      item.qid = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      item.deviceId = getDeviceId();
+      const l = loadOutbox();
+      if (!l.length) { outboxInfo.tries = 0; outboxInfo.err = ""; outboxInfo.since = Date.now(); }
+      if (item.kind === "sub") outboxInfo.subOk = false; else outboxInfo.surveyOk = false;
+      l.push(item); saveOutbox(l); flushOutbox();
+    }
+    function outboxFailing() {
+      return loadOutbox().length > 0 && (outboxInfo.tries >= 3 || (outboxInfo.since > 0 && Date.now() - outboxInfo.since >= 30000));
+    }
+    function deliveryStatus() {
+      if (outboxInfo.rejected) return { t: "❌ لم يُقبل عملك: الاسم مسجَّل على جهاز آخر. أخبر معلمك", c: "bg-rose-50 border-rose-300 text-rose-800" };
+      if (loadOutbox().length) {
+        return outboxFailing()
+          ? { t: "⚠️ لم يصل عملك إلى المنصة بعد — لا تغلق الصفحة", c: "bg-rose-50 border-rose-300 text-rose-800" }
+          : { t: "⏳ جارٍ إرسال عملك إلى المنصة…", c: "bg-amber-50 border-amber-300 text-amber-800" };
+      }
+      if (outboxInfo.subOk && outboxInfo.surveyOk) return { t: "✅ وصل عملك واستبيانك إلى المنصة", c: "bg-emerald-50 border-emerald-300 text-emerald-800" };
+      if (outboxInfo.subOk) return { t: "✅ وصل عملك إلى المنصة", c: "bg-emerald-50 border-emerald-300 text-emerald-800" };
+      return null;
+    }
+    function updateDeliveryLines() {
+      ["studentSurveyCard", "studentCompletedCard"].forEach((id) => {
+        const card = document.getElementById(id);
+        if (!card) return;
+        let el = card.querySelector(".deliveryLine");
+        const st = card.classList.contains("hidden") ? null : deliveryStatus();
+        if (!st) { el?.remove(); return; }
+        if (!el) { el = document.createElement("div"); card.insertBefore(el, card.firstChild); }
+        el.className = "deliveryLine rounded-xl border px-3 py-2 text-xs font-extrabold text-center mb-3 " + st.c;
+        el.textContent = st.t;
+      });
+    }
     function saveOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch (_) {} renderOutboxBanner(); }
-    function queueOutbox(item) { item.qid = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`; const l = loadOutbox(); l.push(item); saveOutbox(l); flushOutbox(); }
     function renderOutboxBanner() {
       let el = document.getElementById("outboxBanner");
       const n = loadOutbox().length;
-      if (!n) { el?.remove(); return; }
-      if (!el) {
-        el = document.createElement("div");
-        el.id = "outboxBanner";
-        el.className = "fixed bottom-3 right-3 z-50 px-4 py-2.5 rounded-2xl bg-amber-500 text-white text-xs font-extrabold shadow-xl no-print";
-        document.body.appendChild(el);
+      if (!n && !outboxInfo.rejected) { el?.remove(); updateDeliveryLines(); return; }
+      if (!el) { el = document.createElement("div"); el.id = "outboxBanner"; document.body.appendChild(el); }
+      if (outboxInfo.rejected) {
+        el.className = "fixed bottom-3 inset-x-3 mx-auto max-w-sm z-50 px-4 py-3 rounded-2xl text-white text-xs font-extrabold shadow-xl no-print text-center bg-rose-600";
+        el.innerHTML = `<div>❌ لم يُقبل عملك لأن الاسم مسجَّل على جهاز آخر في هذه الجلسة. أخبر معلمك.</div><button type="button" onclick="dismissRejected()" class="mt-2 px-3 py-1.5 rounded-xl bg-white text-rose-700 font-extrabold">خروج</button>`;
+        updateDeliveryLines();
+        return;
       }
-      el.textContent = "تم حفظ إجابتك، جارٍ إرسالها…";
+      const failing = outboxFailing();
+      el.className = "fixed bottom-3 inset-x-3 mx-auto max-w-sm z-50 px-4 py-3 rounded-2xl text-white text-xs font-extrabold shadow-xl no-print text-center " + (failing ? "bg-rose-600" : "bg-amber-500");
+      el.innerHTML = failing
+        ? `<div>⚠️ لم يصل عملك إلى المنصة بعد. لا تغلق الصفحة وتحقق من الإنترنت.</div>${outboxInfo.err ? `<div dir="ltr" class="mt-1 text-[10px] font-mono opacity-90">${escapeHtml(outboxInfo.err)}</div>` : ""}<button type="button" onclick="retryOutboxNow()" class="mt-2 px-3 py-1.5 rounded-xl bg-white text-rose-700 font-extrabold">إعادة المحاولة الآن</button>`
+        : "⏳ تم حفظ إجابتك، جارٍ إرسالها إلى المنصة…";
+      updateDeliveryLines();
     }
+    function retryOutboxNow() { outboxInfo.tries = 0; showToast("جارٍ إعادة المحاولة…", "info"); flushOutbox(); }
 
     async function sendOutboxItem(it) {
       const root = rootRef();
@@ -2162,9 +2445,12 @@
         const sessRef = root.collection("timss_sessions").doc(it.sessionId);
         await db.runTransaction(async (tx) => {
           const e = await tx.get(entRef);
+          const ed = e.exists ? (e.data().deviceId || "") : "";
+          const dev = it.deviceId || getDeviceId();
+          if (ed && ed !== dev) { const er = new Error("device-mismatch"); er.code = "device-mismatch"; throw er; }
           const already = e.exists && e.data().status === "submitted" && e.data().subId === it.record.id;
           tx.set(subRef, it.record, { merge: true });
-          tx.set(entRef, { status: "submitted", subId: it.record.id, lastSeenMs: Date.now(), submittedAt: Date.now() }, { merge: true });
+          tx.set(entRef, { status: "submitted", subId: it.record.id, lastSeenMs: Date.now(), submittedAt: Date.now(), ...(ed ? {} : { deviceId: dev }) }, { merge: true });
           if (!already) {
             const r = it.record;
             tx.update(sessRef, {
@@ -2181,12 +2467,29 @@
         const sessRef = root.collection("timss_sessions").doc(it.sessionId);
         await db.runTransaction(async (tx) => {
           const s = await tx.get(subRef);
+          const e = await tx.get(entRef);
+          const ed = e.exists ? (e.data().deviceId || "") : "";
+          if (ed && ed !== (it.deviceId || getDeviceId())) { const er = new Error("device-mismatch"); er.code = "device-mismatch"; throw er; }
           const done = s.exists && s.data().surveyCompleted;
           tx.set(subRef, { surveyCompleted: true, surveyData: it.surveyData }, { merge: true });
           tx.set(entRef, { surveyDone: true }, { merge: true });
           if (!done) tx.update(sessRef, { "summary.surveys": fvInc(1) });
         });
       }
+    }
+
+    function rejectOutboxForEntry(it) {
+      const l = loadOutbox();
+      const subId = it.record?.id || it.subId;
+      saveOutbox(l.filter((x) => x.entryId !== it.entryId));
+      if (subId) { appState.submissions = appState.submissions.filter((x) => x.id !== subId); saveLocalState(); }
+      outboxInfo.rejected = true; outboxInfo.tries = 0; outboxInfo.err = "";
+      renderOutboxBanner();
+    }
+    function dismissRejected() {
+      outboxInfo.rejected = false;
+      renderOutboxBanner();
+      if (currentUser?.role === "student") logoutCurrentUser();
     }
 
     let outboxBusy = false;
@@ -2200,9 +2503,15 @@
           try {
             await sendOutboxItem(it);
             list = loadOutbox().filter((x) => x.qid !== it.qid);
+            outboxInfo.tries = 0; outboxInfo.err = ""; outboxInfo.since = Date.now();
+            if (it.kind === "sub") outboxInfo.subOk = true; else outboxInfo.surveyOk = true;
             saveOutbox(list);
+            if (currentUser?.role === "student") showToast(it.kind === "sub" ? "✅ وصل عملك إلى المنصة" : "✅ وصل استبيانك إلى المنصة", "success");
           } catch (e) {
+            if (e && e.code === "device-mismatch") { rejectOutboxForEntry(it); break; }
             noteQuota(e);
+            outboxInfo.tries++; outboxInfo.err = String((e && (e.code || e.message)) || e).slice(0, 80);
+            renderOutboxBanner();
             break;
           }
         }
@@ -2233,10 +2542,14 @@
         staff: { btn: "gateTabStaff", card: "staffLoginCard" }
       };
 
-      if (mode === "staff" && db && !window.staffCloudReady && !window._staffFetching) {
+      if (mode === "staff" && db && !window._staffFetching) {
         window._staffFetching = true;
-        cloudGetStaff().finally(() => { window._staffFetching = false; });
+        loadLoginMode().then(() => {
+          applyGateLoginMode();
+          if (!window.legacyLoginClosed && !window.staffCloudReady) return cloudGetStaff();
+        }).finally(() => { window._staffFetching = false; });
       }
+      if (mode === "staff") applyGateLoginMode();
       Object.entries(tabs).forEach(([key, cfg]) => {
         const btn = document.getElementById(cfg.btn);
         const card = document.getElementById(cfg.card);
@@ -2308,6 +2621,7 @@
     function populateStaffDropdown() {
       const select = document.getElementById("staffMemberSelect");
       if (!select) return;
+      if (window.legacyLoginClosed) { select.innerHTML = ""; return; }
       const prev = select.value;
       select.innerHTML = '<option value="">اختر الاسم والصفة...</option>';
       appState.staff.forEach((member) => {
@@ -2421,6 +2735,61 @@
       return { sess: local, offline: Boolean(db) };
     }
 
+    /* ---- دخول الطالب بالرمز أولاً ---- */
+    let codeLookupCache = { code: "", at: 0, r: null }, codeLookupSeq = 0;
+    const CODEFAIL_KEY = "TIMSS_MBK_CODEFAIL" + KSUF;
+    function codeFailState() { try { return JSON.parse(localStorage.getItem(CODEFAIL_KEY) || "{}") || {}; } catch (_) { return {}; } }
+    function codeLockLeft() { return Math.max(0, Math.ceil(((codeFailState().lockUntil || 0) - Date.now()) / 1000)); }
+    function noteCodeFail() {
+      const s = codeFailState(), now = Date.now();
+      const arr = (s.t || []).filter((t) => now - t < 60000); arr.push(now);
+      const o = { t: arr, lockUntil: s.lockUntil || 0 };
+      if (arr.length >= 5) { o.lockUntil = now + 60000; o.t = []; }
+      try { localStorage.setItem(CODEFAIL_KEY, JSON.stringify(o)); } catch (_) {}
+    }
+    function clearCodeFail() { try { localStorage.removeItem(CODEFAIL_KEY); } catch (_) {} }
+    function codeLockMsg() { return `محاولات خاطئة كثيرة. انتظر ${codeLockLeft()} ثانية ثم أعد المحاولة.`; }
+    function hideStudentFound() {
+      document.getElementById("studentFoundBox")?.classList.add("hidden");
+      const cs = document.getElementById("studentClassSelect"); if (cs) cs.value = "";
+      populateStudentNameDropdown();
+    }
+    function onStudentCodeInput() {
+      const inp = document.getElementById("studentSessionCodeInput");
+      const code = normDigits(inp.value).replace(/\D/g, "").slice(0, 6);
+      if (inp.value !== code) inp.value = code;
+      document.getElementById("studentLoginError")?.classList.add("hidden");
+      if (code.length < 6) { hideStudentFound(); return; }
+      lookupStudentCode(code);
+    }
+    async function lookupStudentCode(code) {
+      const seq = ++codeLookupSeq;
+      const errBox = document.getElementById("studentLoginError");
+      const fail = (m) => { hideStudentFound(); errBox.textContent = m; errBox.classList.remove("hidden"); };
+      if (codeLockLeft() > 0) { fail(codeLockMsg()); return; }
+      let r;
+      if (codeLookupCache.code === code && codeLookupCache.r && Date.now() - codeLookupCache.at < 20000) r = codeLookupCache.r;
+      else {
+        r = await findSessionByCode(code);
+        if (seq !== codeLookupSeq) return;
+        if (r.sess) codeLookupCache = { code, at: Date.now(), r };
+      }
+      if (r.offline && !r.sess) { fail("تعذّر الاتصال بالسحابة للتحقق من رمز الجلسة، تحقق من الاتصال وأعد المحاولة."); return; }
+      if (!r.sess || !r.sess.className) { noteCodeFail(); fail("رمز الجلسة غير صحيح، يرجى التأكد من الرمز المعتمد للجلسة."); return; }
+      clearCodeFail();
+      const cls = r.sess.className;
+      if (!(appState.rosters[cls] || []).length && db) { try { await cloudGetRosters(true); } catch (_) {} }
+      if (seq !== codeLookupSeq) return;
+      const cs = document.getElementById("studentClassSelect");
+      if (![...cs.options].some((o) => o.value === cls)) { const o = document.createElement("option"); o.value = cls; o.textContent = cls; cs.appendChild(o); }
+      cs.value = cls;
+      populateStudentNameDropdown();
+      document.getElementById("studentFoundClass").textContent = cls;
+      document.getElementById("studentFoundBox").classList.remove("hidden");
+      errBox.classList.add("hidden");
+      if (!(appState.rosters[cls] || []).length) { errBox.textContent = "لا توجد قائمة أسماء لهذه الشعبة حالياً. أخبر معلمك."; errBox.classList.remove("hidden"); }
+    }
+
     function watchStudentSession(id) {
       if (studentSessUnsub) { try { studentSessUnsub(); } catch (_) {} studentSessUnsub = null; }
       if (!db) return;
@@ -2440,22 +2809,76 @@
       } catch (_) {}
     }
 
+    const DEVICE_BLOCK_MSG = "هذا الاسم مسجَّل من جهاز آخر في هذه الجلسة. أخبر معلمك إن كنتَ صاحب الاسم";
+    /* ربط الاسم بالجهاز داخل معاملة واحدة: يُرجع {ok} أو {blocked} */
     async function registerStudentEntry(sess, entry, className, studentName) {
-      if (!db) return;
-      const isNew = !entry;
-      const payload = {
-        sessionId: sess.id, code: String(sess.code), className, studentName, ownerId: sess.ownerId || "",
-        status: entry?.status === "submitted" ? "submitted" : "in",
-        lastSeenMs: Date.now(), lastLoginMs: Date.now(), loginCount: fvInc(1)
-      };
-      if (isNew) payload.joinedAt = Date.now();
-      if (sess.mode === "waiting" && sess.status === "open") payload.waitJoin = true;
+      if (!db) return { ok: true };
+      const dev = getDeviceId();
       const root = rootRef();
-      const batch = db.batch();
-      batch.set(root.collection("timss_entries").doc(entryId(sess.id, className, studentName)), payload, { merge: true });
-      if (isNew) batch.update(root.collection("timss_sessions").doc(sess.id), { "counts.joined": fvInc(1) });
-      batch.set(root.collection("timss_stats").doc("_global"), { studentLogins: fvInc(1) }, { merge: true });
-      try { await batch.commit(); } catch (e) { noteQuota(e); }
+      const eid = entryId(sess.id, className, studentName);
+      const entRef = root.collection("timss_entries").doc(eid);
+      const sessRef = root.collection("timss_sessions").doc(sess.id);
+      const statRef = root.collection("timss_stats").doc("_global");
+      const th = disconnectThresholdMs(sess);
+      const tk = "TIMSS_MBK_CFL_" + eid;
+      let lastCfl = 0;
+      try { lastCfl = Number(localStorage.getItem(tk) || 0); } catch (_) {}
+      let res;
+      try {
+        res = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(entRef);
+          const cur = snap.exists ? snap.data() : null;
+          const now = Date.now();
+          const free = !cur || !cur.deviceId || String(cur.deviceId).startsWith("released_");
+          let takeover = false;
+          if (!free && cur.deviceId !== dev) {
+            const silent = cur.status !== "submitted" && now - Number(cur.lastSeenMs || 0) > th;
+            if (!silent) {
+              let logged = false;
+              if (now - lastCfl >= 60000) { tx.set(entRef, { conflicts: fvInc(1), lastConflictMs: now }, { merge: true }); logged = true; }
+              return { blocked: true, reason: cur.status === "submitted" ? "submitted" : "other", logged };
+            }
+            takeover = true;
+          }
+          const payload = {
+            sessionId: sess.id, code: String(sess.code), className, studentName, ownerId: sess.ownerId || "",
+            status: cur?.status === "submitted" ? "submitted" : "in",
+            lastSeenMs: now, lastLoginMs: now, loginCount: fvInc(1)
+          };
+          if (!cur) payload.joinedAt = now;
+          if (sess.mode === "waiting" && sess.status === "open") payload.waitJoin = true;
+          if (free || takeover) payload.deviceId = dev;
+          if (takeover) { payload.takeovers = fvInc(1); payload.conflicts = 0; }
+          tx.set(entRef, payload, { merge: true });
+          if (!cur) tx.update(sessRef, { "counts.joined": fvInc(1) });
+          tx.set(statRef, { studentLogins: fvInc(1) }, { merge: true });
+          return { ok: true, takeover };
+        });
+      } catch (e) { noteQuota(e); return { ok: true, failed: true }; }
+      if (res.blocked && res.logged) { try { localStorage.setItem(tk, String(Date.now())); } catch (_) {} }
+      return res;
+    }
+
+    function purgeOutboxForEntry(eid) {
+      const l = loadOutbox();
+      const rest = l.filter((x) => x.entryId !== eid);
+      if (rest.length !== l.length) saveOutbox(rest);
+    }
+    function onStudentDeviceRevoked() {
+      if (currentUser?.role !== "student") return;
+      try { purgeOutboxForEntry(studentEntryId()); } catch (_) {}
+      logoutCurrentUser();
+      const errBox = document.getElementById("studentLoginError");
+      if (errBox) { errBox.textContent = "تم نقل اسمك إلى جهاز آخر، لذلك خرجتَ من هذا الجهاز. أخبر معلمك إن كان ذلك خطأ."; errBox.classList.remove("hidden"); }
+      showToast("خرجتَ من هذا الجهاز: الاسم أصبح على جهاز آخر", "error");
+    }
+    async function releaseStudentDevice(eid, sessId) {
+      const s = appState.sessions[sessId];
+      if (!db || !(canControlSession(s) || isManagerUser())) { showToast("لا تملك صلاحية تحرير الجهاز.", "error"); return; }
+      try {
+        await rootRef().collection("timss_entries").doc(eid).set({ deviceId: "released_" + Date.now(), conflicts: 0, releasedBy: currentUser?.id || "" }, { merge: true });
+        showToast("تم تحرير الجهاز: يدخل الطالب الآن من جهازه الصحيح.", "success");
+      } catch (e) { noteQuota(e); showToast("تعذّر تحرير الجهاز، أعد المحاولة.", "error"); }
     }
 
     async function handleStudentLogin(e) {
@@ -2466,15 +2889,19 @@
       errBox.classList.add("hidden");
       const fail = (m) => { errBox.textContent = m; errBox.classList.remove("hidden"); };
       try {
-        const className = document.getElementById("studentClassSelect").value;
+        let className = document.getElementById("studentClassSelect").value;
         const studentName = document.getElementById("studentNameSelect").value;
-        const code = document.getElementById("studentSessionCodeInput").value.trim();
-        if (!className || !studentName || !code) { fail("أكمل اختيار الشعبة والاسم وأدخل رمز الجلسة."); return; }
+        const code = normDigits(document.getElementById("studentSessionCodeInput").value).trim();
+        if (!code) { fail("أدخل رمز الجلسة أولاً."); return; }
+        if (!studentName) { fail("اختر اسمك من القائمة."); return; }
+        if (codeLockLeft() > 0) { fail(codeLockMsg()); return; }
 
         const r = await findSessionByCode(code);
         if (r.offline && !r.sess) { fail("تعذّر الاتصال بالسحابة للتحقق من رمز الجلسة، تحقق من الاتصال وأعد المحاولة."); return; }
         const sess = r.sess;
-        if (!sess) { fail("رمز الجلسة غير صحيح، يرجى التأكد من الرمز المعتمد للجلسة."); return; }
+        if (!sess) { noteCodeFail(); fail("رمز الجلسة غير صحيح، يرجى التأكد من الرمز المعتمد للجلسة."); return; }
+        clearCodeFail();
+        if (!className) className = sess.className;
         if (sess.className !== className) { fail(`هذه الجلسة مخصصة لشعبة (${sess.className}).`); return; }
 
         let entry = null, entryOk = !db;
@@ -2497,13 +2924,16 @@
           }
         }
 
+        const bind = await registerStudentEntry(sess, entry, className, studentName);
+        if (bind && bind.blocked) { fail(DEVICE_BLOCK_MSG); return; }
+
         window.studentSessionId = sess.id;
         currentUser = { role: "student", name: studentName, className, sessionCode: code, sessionId: sess.id };
+        outboxInfo.rejected = false;
         persistStaffSessionSnapshot(null);
         syncHeaderUserChip(currentUser);
         watchStudentSession(sess.id);
         resetStudentSurveyForm();
-        await registerStudentEntry(sess, entry, className, studentName);
 
         document.getElementById("gatewayView").classList.add("hidden");
         document.getElementById("studentWorkspaceView").classList.remove("hidden");
@@ -2553,10 +2983,23 @@
       if (studentHbTimer) clearInterval(studentHbTimer);
       const total = plan.phases.reduce((a, p) => a + p.minutes, 0);
       const every = (total > 30 ? 2 : 1) * 60000;
-      studentHbTimer = setInterval(() => {
+      studentHbTimer = setInterval(studentHeartbeatTick, every);
+    }
+    function studentHeartbeatTick() {
+      {
         if (!db || !currentUser || currentUser.role !== "student" || quotaIsBlocked()) return;
-        rootRef().collection("timss_entries").doc(studentEntryId()).set({ lastSeenMs: Date.now(), status: "in" }, { merge: true }).catch(noteQuota);
-      }, every);
+        const ref = rootRef().collection("timss_entries").doc(studentEntryId());
+        const dev = getDeviceId();
+        db.runTransaction(async (tx) => {
+          const s = await tx.get(ref);
+          const d = s.exists ? s.data() : null;
+          if (d && d.deviceId && d.deviceId !== dev) return "revoked";
+          const p = { lastSeenMs: Date.now(), status: "in" };
+          if (!d || !d.deviceId) p.deviceId = dev;
+          tx.set(ref, p, { merge: true });
+          return "ok";
+        }).then((r) => { if (r === "revoked") onStudentDeviceRevoked(); }).catch(noteQuota);
+      }
     }
 
     async function openExamStageForStudent() {
@@ -2789,6 +3232,47 @@
       showStudentSurveyStage(record);
     }
 
+    /* ---- خصوصية شاشة الطالب: خمول الاستبيان + الخروج التلقائي بعد الإكمال ---- */
+    let studentExitTimer = null, studentIdleTimer = null, studentLastActive = Date.now();
+    let STUDENT_SURVEY_IDLE_MS = 180000, STUDENT_EXIT_SECS = 60;
+    ["pointerdown", "keydown", "input", "touchstart", "scroll"].forEach((ev) => document.addEventListener(ev, () => { studentLastActive = Date.now(); }, true));
+    function stopStudentTimers() {
+      if (studentExitTimer) { clearInterval(studentExitTimer); studentExitTimer = null; }
+      if (studentIdleTimer) { clearInterval(studentIdleTimer); studentIdleTimer = null; }
+    }
+    function startStudentSurveyIdle() {
+      stopStudentTimers();
+      studentLastActive = Date.now();
+      studentIdleTimer = setInterval(() => {
+        if (currentUser?.role !== "student" || document.getElementById("studentSurveyCard")?.classList.contains("hidden")) { stopStudentTimers(); return; }
+        if (Date.now() - studentLastActive >= STUDENT_SURVEY_IDLE_MS) {
+          stopStudentTimers();
+          logoutCurrentUser();
+          showToast(loadOutbox().length ? "أُغلق الاستبيان لعدم التفاعل. اختبارك محفوظ وسيُرسل تلقائياً." : "أُغلق الاستبيان لعدم التفاعل. وصل اختبارك، ويمكنك إخبار معلمك.", "info");
+        }
+      }, Math.min(5000, Math.max(200, STUDENT_SURVEY_IDLE_MS / 4)));
+    }
+    function startStudentExitCountdown(sec) {
+      stopStudentTimers();
+      let left = Number(sec) || STUDENT_EXIT_SECS;
+      const tick = () => { const el = document.getElementById("studentExitCountdown"); if (el) el.textContent = `سيُغلق هذا العرض تلقائياً خلال ${left} ثانية حفاظاً على خصوصية نتيجتك.`; };
+      tick();
+      studentExitTimer = setInterval(() => {
+        if (currentUser?.role !== "student") { stopStudentTimers(); return; }
+        left -= 1;
+        if (left <= 0) { stopStudentTimers(); logoutCurrentUser(); showToast("أُغلق العرض تلقائياً حفاظاً على خصوصية النتيجة.", "info"); }
+        else tick();
+      }, 1000);
+    }
+    function cleanStudentDeviceTraces(u) {
+      try {
+        if (!u || u.role !== "student") return;
+        const before = appState.submissions.length;
+        appState.submissions = appState.submissions.filter((x) => !(x.studentName === u.name && x.className === u.className));
+        if (appState.submissions.length !== before) saveLocalState();
+      } catch (_) {}
+    }
+
     function showStudentSurveyStage(subRecord) {
       document.getElementById("examStageCard").classList.add("hidden");
       document.getElementById("studentCompletedCard").classList.add("hidden");
@@ -2797,7 +3281,10 @@
       surveyCard.classList.remove("hidden");
       surveyCard.dataset.submissionId = subRecord.id;
       clearAnswerAutosave();
-      document.getElementById("studentExamScorePill").textContent = `الدرجة: ${subRecord.earnedPoints} / ${subRecord.totalPoints} (${subRecord.percentage}%)`;
+      const pill = document.getElementById("studentExamScorePill");
+      if (pill) { pill.textContent = ""; pill.classList.add("hidden"); }
+      updateDeliveryLines();
+      startStudentSurveyIdle();
     }
 
     function submitStudentSurvey(e) {
@@ -2821,9 +3308,9 @@
         completedAt: new Date().toLocaleString("ar-OM")
       };
       saveLocalState();
-      if (db) queueOutbox({ kind: "survey", subId: sub.id, surveyData: sub.surveyData, entryId: studentEntryId(), sessionId: sub.sessionId });
+      if (db && !outboxInfo.rejected) queueOutbox({ kind: "survey", subId: sub.id, surveyData: sub.surveyData, entryId: studentEntryId(), sessionId: sub.sessionId });
       resetStudentSurveyForm();
-      showToast("تم إرسال استبيان الطالب وإغلاق الجلسة بنجاح", "success");
+      if (db) showToast("تم حفظ استبيانك، جارٍ إرساله إلى المنصة…", "info"); else showToast("تم إرسال استبيان الطالب وإغلاق الجلسة بنجاح", "success");
       showStudentCompletedView(sub);
     }
 
@@ -2836,6 +3323,8 @@
 
       document.getElementById("completedStudentHeading").textContent = `${sub.studentName} — ${sub.className} (${sub.examTitle})`;
       document.getElementById("completedStudentSummaryBody").innerHTML = buildStudentReportHtml(sub);
+      updateDeliveryLines();
+      startStudentExitCountdown(STUDENT_EXIT_SECS);
     }
 
     function buildStudentReportHtml(sub) {
@@ -3040,6 +3529,8 @@
       if (!confirmed) return;
 
       appState.submissions = appState.submissions.filter((s) => s.id !== subId);
+      worksState.dirty = true;
+      try { wcPersist(); } catch (_) {}
       saveLocalState();
       if (db) {
         const root = rootRef();
@@ -3210,14 +3701,234 @@
       return true;
     }
 
+    /* ================= معرّفات الأعضاء (٦ أرقام) ================= */
+    const DEV_FAIL_KEY = "TIMSS_MBK_DEVFAIL_V1" + KSUF;
+    function devFails() { try { return (JSON.parse(localStorage.getItem(DEV_FAIL_KEY) || "[]") || []).filter((t) => Date.now() - t < 10 * 60000); } catch (_) { return []; } }
+    function noteDeviceFail() { const l = devFails(); l.push(Date.now()); try { localStorage.setItem(DEV_FAIL_KEY, JSON.stringify(l.slice(-20))); } catch (_) {} }
+    function clearDeviceFails() { try { localStorage.removeItem(DEV_FAIL_KEY); } catch (_) {} }
+    function deviceLockSecs() {
+      const l = devFails();
+      if (l.length < 8) return 0;
+      return Math.max(0, Math.ceil((l[l.length - 1] + 5 * 60000 - Date.now()) / 1000));
+    }
+
+    function rand6() {
+      try { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(100000 + (a[0] % 900000)); }
+      catch (_) { return String(100000 + Math.floor(Math.random() * 900000)); }
+    }
+
+    /* يحجز معرّفاً فريداً بعملية ذرّية عبر وثيقة فهرس timss_meta/lid_<المعرّف> */
+    async function allocLoginId(member) {
+      if (!member) return "";
+      for (let i = 0; i < 30; i++) {
+        const id = rand6();
+        if (!db) {
+          if (appState.staff.some((x) => x.id !== member.id && String(x.loginId || "") === id)) continue;
+          member.loginId = id; saveLocalState(); return id;
+        }
+        const meta = rootRef().collection("timss_meta");
+        let ok = false;
+        try {
+          ok = await db.runTransaction(async (tx) => {
+            const ref = meta.doc("lid_" + id);
+            const s = await tx.get(ref);
+            if (s.exists && String((s.data() || {}).memberId || "") !== member.id) return false;
+            tx.set(ref, { memberId: member.id, at: Date.now() });
+            return true;
+          });
+        } catch (e) { noteQuota(e); return ""; }
+        if (ok) {
+          const old = String(member.loginId || "");
+          member.loginId = id;
+          saveLocalState();
+          const sref = rootRef().collection("timss_staff").doc(member.id);
+          try {
+            const sd = await sref.get();
+            if (sd.exists) await sref.set({ loginId: id }, { merge: true });
+            else await sref.set({ ...sanitizePublicStaffRecord(member), loginId: id }, { merge: true });
+          } catch (e) { noteQuota(e); }
+          if (old && old !== id) meta.doc("lid_" + old).delete().catch(() => {});
+          return id;
+        }
+      }
+      return "";
+    }
+
+    async function resolveLoginId(id) {
+      if (!/^[0-9]{6}$/.test(id)) return { ok: true, memberId: "" };
+      if (!db) { const m = appState.staff.find((x) => String(x.loginId || "") === id); return { ok: true, memberId: m ? m.id : "" }; }
+      try {
+        const d = await rootRef().collection("timss_meta").doc("lid_" + id).get();
+        return { ok: true, memberId: d.exists ? String((d.data() || {}).memberId || "") : "" };
+      } catch (e) { noteQuota(e); return { ok: false, memberId: "" }; }
+    }
+
+    async function loadLoginMode() {
+      if (!db) { if (window.legacyLoginClosed === undefined) window.legacyLoginClosed = false; return; }
+      try {
+        const d = await rootRef().collection("timss_meta").doc("login_mode").get();
+        window.legacyLoginClosed = Boolean(d.exists && (d.data() || {}).legacyClosed);
+      } catch (e) { noteQuota(e); if (window.legacyLoginClosed === undefined) window.legacyLoginClosed = false; }
+    }
+    function applyGateLoginMode() {
+      const closed = Boolean(window.legacyLoginClosed);
+      document.getElementById("staffLegacyToggle")?.classList.toggle("hidden", closed);
+      if (closed) {
+        document.getElementById("staffLegacyWrap")?.classList.add("hidden");
+        const sel = document.getElementById("staffMemberSelect"); if (sel) { sel.value = ""; sel.innerHTML = ""; }
+      }
+    }
+    function toggleLegacyStaffSelect() {
+      if (window.legacyLoginClosed) return;
+      document.getElementById("staffLegacyWrap")?.classList.toggle("hidden");
+    }
+    async function toggleLegacyLogin() {
+      if (currentUser?.roleType !== "owner_master" || !db) return;
+      const closing = !window.legacyLoginClosed;
+      if (closing) {
+        const missing = appState.staff.filter((m) => m.status === "active" && !m.loginId);
+        if (missing.length) { showToast(`لا يمكن الإغلاق: ${missing.length} عضو بلا معرّف (${missing.slice(0, 3).map((m) => m.name).join("، ")})`, "error"); return; }
+        if (!window.confirm("بعد الإغلاق لن يظهر رابط الدخول القديم ولا الأسماء في أي جهاز. تأكد أن كل الأعضاء استلموا معرّفاتهم. متابعة؟")) return;
+      }
+      try {
+        await rootRef().collection("timss_meta").doc("login_mode").set({ legacyClosed: closing, at: Date.now() });
+        window.legacyLoginClosed = closing;
+        showToast(closing ? "تم إغلاق الدخول القديم" : "تم فتح الدخول القديم مؤقتاً", "success");
+        renderOwnerStaffTable();
+      } catch (e) { noteQuota(e); showToast("تعذّر حفظ الإعداد", "error"); }
+    }
+
+    function canManageLoginId(m) {
+      if (!currentUser || currentUser.role !== "staff" || !m) return false;
+      const r = currentUser.roleType;
+      if (r === "owner_master") return true;
+      if (m.roleType === "owner_master" || m.id === currentUser.id) return false;
+      if (r === "principal") return true;
+      if (r === "lead_math" || r === "lead_science") return isMemberInLeadSubject(m, r);
+      return false;
+    }
+    function idLineHtml(m) {
+      const can = canManageLoginId(m);
+      if (!can) return "";
+      const idHtml = m.loginId
+        ? `<span dir="ltr" class="font-mono font-black text-slate-900 tracking-wider">${escapeHtml(m.loginId)}</span>`
+        : '<span class="text-slate-400">لم يُولَّد بعد</span>';
+      return `<div class="mt-1 text-[11px] text-slate-500 font-bold flex flex-wrap items-center gap-1.5">المعرّف: ${idHtml}
+        ${m.loginId ? `<button type="button" onclick="copyLoginId('${escapeAttr(m.id)}')" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200">نسخ</button>` : ""}
+        <button type="button" onclick="regenLoginId('${escapeAttr(m.id)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800">${m.loginId ? "إعادة توليد" : "توليد"}</button></div>`;
+    }
+    function copyLoginId(memberId) {
+      const m = appState.staff.find((x) => x.id === memberId);
+      if (!m || !canManageLoginId(m) || !m.loginId) return;
+      try { navigator.clipboard.writeText(m.loginId).then(() => showToast("تم نسخ المعرّف", "success")).catch(() => window.prompt("المعرّف:", m.loginId)); }
+      catch (_) { window.prompt("المعرّف:", m.loginId); }
+    }
+    async function regenLoginId(memberId) {
+      const m = appState.staff.find((x) => x.id === memberId);
+      if (!m || !canManageLoginId(m)) return;
+      if (m.loginId && !window.confirm(`إعادة توليد معرّف (${m.name}) تُبطل معرّفه الحالي فوراً. متابعة؟`)) return;
+      const id = await allocLoginId(m);
+      if (!id) { showToast("تعذّر توليد المعرّف الآن، أعد المحاولة", "error"); return; }
+      renderOwnerStaffTable(); renderStaffManagementPanel();
+      showLoginIdCard(m);
+    }
+    async function generateAllLoginIds() {
+      if (currentUser?.roleType !== "owner_master") return;
+      const todo = appState.staff.filter((m) => !m.loginId);
+      let done = 0;
+      for (const m of todo) { if (await allocLoginId(m)) done++; }
+      renderOwnerStaffTable(); renderStaffManagementPanel();
+      showToast(todo.length ? `تم توليد ${done} من ${todo.length} معرّفاً` : "كل الأعضاء لديهم معرّفات", done === todo.length ? "success" : "error");
+      showLoginIdsTable();
+    }
+    function closeLoginIdCard() { document.getElementById("loginIdCard")?.remove(); }
+    function showLoginIdCard(member) {
+      closeLoginIdCard();
+      const d = document.createElement("div");
+      d.id = "loginIdCard";
+      d.className = "fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 no-print";
+      const body = member && member.loginId
+        ? `<div class="text-center space-y-1"><div class="text-xs font-bold text-slate-500">معرّف الدخول</div><div dir="ltr" class="text-4xl font-black font-mono tracking-widest text-slate-900">${escapeHtml(member.loginId)}</div></div>
+           <p class="text-xs text-slate-600 font-bold">أبلغ العضو بمعرّفه${member.mustChangePin ? " وبالرمز المؤقت الذي كتبتَه؛ سيُطلب منه اختيار رمز جديد عند أول دخول" : ""}.</p>`
+        : '<p class="text-sm font-bold text-rose-700">تعذّر توليد المعرّف الآن. أعد المحاولة من الجدول.</p>';
+      d.innerHTML = `<div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+          <div class="text-sm font-black text-slate-900">${escapeHtml(member ? member.name : "")}</div>${body}
+          <div class="flex gap-2">${member && member.loginId ? `<button type="button" onclick="copyLoginId('${escapeAttr(member.id)}')" class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">نسخ</button>` : ""}
+          <button type="button" onclick="closeLoginIdCard()" class="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">إغلاق</button></div></div>`;
+      document.body.appendChild(d);
+    }
+    function showLoginIdsTable() {
+      closeLoginIdCard();
+      const rows = appState.staff.filter((m) => canManageLoginId(m) || m.id === currentUser?.id).map((m) =>
+        `<tr><td class="py-1.5 px-2 font-bold">${escapeHtml(m.name)}</td><td class="py-1.5 px-2 text-slate-500">${escapeHtml(m.roleTitle || "")}</td><td dir="ltr" class="py-1.5 px-2 font-mono font-black">${escapeHtml(m.loginId || "—")}</td></tr>`).join("");
+      const d = document.createElement("div");
+      d.id = "loginIdCard";
+      d.className = "fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 no-print";
+      d.innerHTML = `<div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-3 shadow-2xl border border-slate-200 max-h-[85vh] overflow-auto">
+          <div class="text-sm font-black text-slate-900">معرّفات الأعضاء</div>
+          <table class="w-full text-right text-xs"><tbody>${rows}</tbody></table>
+          <button type="button" onclick="closeLoginIdCard()" class="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">إغلاق</button></div>`;
+      document.body.appendChild(d);
+    }
+    async function afterStaffSaved(member, mark) {
+      if (!member) return;
+      if (mark && member.roleType !== "owner_master" && member.id !== currentUser?.id) {
+        member.mustChangePin = true;
+        saveLocalState();
+        if (db) rootRef().collection("timss_staff").doc(member.id).set({ mustChangePin: true }, { merge: true }).catch(noteQuota);
+      }
+      if (!member.loginId) await allocLoginId(member);
+      showLoginIdCard(member);
+    }
+    function renderOwnerIdToolbar(tbody) {
+      let tb = document.getElementById("ownerIdToolbar");
+      if (!tb) {
+        tb = document.createElement("div");
+        tb.id = "ownerIdToolbar";
+        const tbl = tbody.closest("table");
+        if (tbl && tbl.parentElement) tbl.parentElement.insertBefore(tb, tbl);
+      }
+      if (window.legacyLoginClosed === undefined && !window._lmLoading) { window._lmLoading = true; loadLoginMode().then(() => { window._lmLoading = false; renderOwnerStaffTable(); }); }
+      const closed = Boolean(window.legacyLoginClosed);
+      const missing = appState.staff.filter((m) => !m.loginId).length;
+      tb.className = "flex flex-wrap items-center gap-2 mb-3 text-xs";
+      tb.innerHTML = `
+        <button type="button" onclick="generateAllLoginIds()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold">توليد معرّفات للجميع</button>
+        <button type="button" onclick="showLoginIdsTable()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-extrabold">عرض كل المعرّفات</button>
+        <button type="button" onclick="toggleLegacyLogin()" class="px-3 py-1.5 rounded-lg ${closed ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"} text-white font-extrabold">${closed ? "فتح الدخول القديم مؤقتاً" : "إغلاق الدخول القديم"}</button>
+        <span class="text-slate-500 font-bold">الدخول القديم: ${closed ? "مغلق" : "مفتوح"} • أعضاء بلا معرّف: ${missing}</span>`;
+    }
+    function purgeLegacyPlainPins(list) {
+      if (currentUser?.roleType !== "owner_master" || !db) return;
+      list.forEach((m) => {
+        if (m && Object.prototype.hasOwnProperty.call(m, "pin")) {
+          rootRef().collection("timss_staff").doc(m.id).update({ pin: firebase.firestore.FieldValue.delete() }).catch(() => {});
+        }
+      });
+    }
+
     async function handleStaffLogin(e) {
       e.preventDefault();
       const errBox = document.getElementById("staffLoginError");
       errBox.classList.add("hidden");
 
-      const selectedId = document.getElementById("staffMemberSelect").value;
+      const idEl = document.getElementById("staffLoginIdInput");
+      const typedId = idEl ? normDigits(idEl.value).replace(/[^0-9]/g, "") : "";
+      const usingId = Boolean(typedId);
+      const genericMsg = usingId ? "المعرّف أو الرمز غير صحيح." : "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
+      const showErr = (m) => { errBox.textContent = m; errBox.classList.remove("hidden"); };
+      let selectedId = usingId ? "" : document.getElementById("staffMemberSelect").value;
       const pinInputEl = document.getElementById("staffPinInput");
       const pin = pinInputEl.value.trim();
+
+      if (!usingId && window.legacyLoginClosed) { showErr("أدخل معرّف العضو (٦ أرقام) والرمز السري."); return; }
+      if (usingId) {
+        const dl = deviceLockSecs();
+        if (dl > 0) { showErr(`تم تعليق المحاولات من هذا الجهاز مؤقتاً للحماية. أعد المحاولة بعد ${dl} ثانية.`); return; }
+        const rid = await resolveLoginId(typedId);
+        if (!rid.ok) { showErr("تعذّر الاتصال بالمنصة، تحقق من الاتصال وأعد المحاولة."); return; }
+        selectedId = rid.memberId;
+      }
       const lockSecs = lockRemainingSecs(selectedId || "_");
       if (lockSecs > 0) {
         errBox.textContent = `تم تعليق محاولات هذا الحساب مؤقتاً للحماية. يرجى المحاولة بعد ${lockSecs} ثانية.`;
@@ -3230,8 +3941,8 @@
       }
       if (!selectedId || !pin) {
         noteMemberFail(selectedId);
-        errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
-        errBox.classList.remove("hidden");
+        if (usingId) noteDeviceFail();
+        showErr(genericMsg);
         return;
       }
 
@@ -3240,6 +3951,11 @@
       if (db && !cm.ok) {
         errBox.textContent = "تعذّر التحقق من الرمز السري لعدم اكتمال المزامنة مع السحابة، تحقق من الاتصال وأعد المحاولة.";
         errBox.classList.remove("hidden");
+        return;
+      }
+      if (usingId && db && (!cm.data || String(cm.data.loginId || "") !== typedId)) {
+        noteMemberFail(selectedId); noteDeviceFail();
+        showErr(genericMsg);
         return;
       }
       let member = appState.staff.find((m) => m.id === selectedId);
@@ -3259,20 +3975,23 @@
           if (cm.data.subject) member.subject = cm.data.subject;
           if (cm.data.roleType) member.roleType = cm.data.roleType;
           member.delegatedLiveMonitor = Boolean(cm.data.delegatedLiveMonitor);
+          member.loginId = cm.data.loginId ? String(cm.data.loginId) : "";
+          member.mustChangePin = Boolean(cm.data.mustChangePin);
         }
       }
 
       if (!member) {
         noteMemberFail(selectedId);
-        errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
-        errBox.classList.remove("hidden");
+        if (usingId) noteDeviceFail();
+        showErr(genericMsg);
         return;
       }
 
       // Check one-time recovery code first
       if (member.recoveryCodeHash) {
         const recHash = await computePinHash(`rec_${member.id}`, pin);
-        if (recHash === member.recoveryCodeHash) {
+        const recRaw = await computePinHashRaw(`rec_${member.id}`, pin);
+        if (recHash === member.recoveryCodeHash || recRaw === member.recoveryCodeHash) {
           pendingRecoveryMemberId = member.id;
           document.getElementById("recoveryNewPinInput").value = "";
           document.getElementById("recoveryConfirmPinInput").value = "";
@@ -3288,6 +4007,7 @@
       }
 
       const enteredHash = await computePinHash(member.id, pin);
+      const enteredRawHash = await computePinHashRaw(member.id, pin);
       const vaultEntry = secureVault[member.id];
       const memberTs = Number(member.pinUpdatedAt || 0);
       const vaultTs = Number(vaultEntry?.updatedAt || 0);
@@ -3300,21 +4020,31 @@
         activeExpectedHash = defaultPinHashes[member.id] || vaultEntry?.pinHash || member.pinHash || "";
       }
 
-      const isValid = Boolean(activeExpectedHash) && enteredHash === activeExpectedHash;
+      const isValid = Boolean(activeExpectedHash) && (enteredHash === activeExpectedHash || enteredRawHash === activeExpectedHash);
 
       if (!isValid) {
         noteMemberFail(member.id);
+        if (usingId) noteDeviceFail();
         pinInputEl.value = "";
-        errBox.textContent = "تعذر تسجيل الدخول حالياً، يرجى التحقق من الرمز السري أو مراجعة إدارة المنصة.";
-        errBox.classList.remove("hidden");
+        showErr(genericMsg);
         return;
       }
+      if (usingId) clearDeviceFails();
 
       if (!isCustomLocked) {
         pendingRecoveryMemberId = member.id;
         document.getElementById("recoveryNewPinInput").value = "";
         document.getElementById("recoveryConfirmPinInput").value = "";
         document.getElementById("oneTimeRecoveryModal").classList.remove("hidden");
+        return;
+      }
+
+      if (member.mustChangePin && member.roleType !== "owner_master") {
+        pendingRecoveryMemberId = member.id;
+        document.getElementById("recoveryNewPinInput").value = "";
+        document.getElementById("recoveryConfirmPinInput").value = "";
+        document.getElementById("oneTimeRecoveryModal").classList.remove("hidden");
+        showToast("لأمانك: اختر رمزاً سرياً جديداً خاصاً بك قبل المتابعة", "info");
         return;
       }
 
@@ -3360,10 +4090,18 @@
         return;
       }
       const newHash = await computePinHash(member.id, newPin);
+      if (member.mustChangePin && newHash === member.pinHash) {
+        showToast("اختر رمزاً مختلفاً عن الرمز المؤقت الذي سُلّم لك", "error");
+        return;
+      }
       const nowTs = Date.now();
       applyCustomPinLock(member.id, newHash, nowTs);
       member.recoveryCodeHash = "";
       member.status = "active";
+      if (member.mustChangePin) {
+        member.mustChangePin = false;
+        if (db) rootRef().collection("timss_staff").doc(member.id).set({ mustChangePin: false }, { merge: true }).catch(() => {});
+      }
       saveLocalState();
 
       if (db) {
@@ -3412,6 +4150,9 @@
 
     function openSelfPinModal() {
       if (!currentUser || currentUser.role !== "staff") return;
+      const meSelf = appState.staff.find((x) => x.id === currentUser.id);
+      const idLine = document.getElementById("selfLoginIdLine");
+      if (idLine) { idLine.textContent = meSelf && meSelf.loginId ? `معرّفك للدخول: ${meSelf.loginId}` : ""; idLine.classList.toggle("hidden", !(meSelf && meSelf.loginId)); }
       document.getElementById("selfCurrentPinInput").value = "";
       document.getElementById("selfNewPinInput").value = "";
       document.getElementById("selfPinChangeModal").classList.remove("hidden");
@@ -3434,13 +4175,14 @@
       const cmSelf = await fetchCloudMember(member.id);
       if (cmSelf.data) reconcileVaultWithCloud([cmSelf.data]);
       const currentHash = await computePinHash(member.id, currentPin);
+      const currentRawHash = await computePinHashRaw(member.id, currentPin);
       const vaultEntry = secureVault[member.id];
       const isCustomLocked = Boolean(member.pinLockedCustom || vaultEntry?.pinLockedCustom || Number(member.pinUpdatedAt || 0) > 0 || Number(vaultEntry?.updatedAt || 0) > 0);
       const activeHash = isCustomLocked
         ? (vaultEntry?.pinHash || member.pinHash || "")
         : (defaultPinHashes[member.id] || vaultEntry?.pinHash || member.pinHash || "");
 
-      if (!activeHash || currentHash !== activeHash) {
+      if (!activeHash || (currentHash !== activeHash && currentRawHash !== activeHash)) {
         showToast("الرمز السري الحالي غير صحيح", "error");
         return;
       }
@@ -3452,6 +4194,10 @@
       const newHash = await computePinHash(member.id, newPin);
       const nowTs = Date.now();
       applyCustomPinLock(member.id, newHash, nowTs);
+      if (member.mustChangePin) {
+        member.mustChangePin = false;
+        if (db) rootRef().collection("timss_staff").doc(member.id).set({ mustChangePin: false }, { merge: true }).catch(() => {});
+      }
 
       if (db) {
         rootRef().collection("timss_staff").doc(member.id).set(sanitizePublicStaffRecord(member), { merge: true }).catch(() => {});
@@ -3509,8 +4255,12 @@
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="resetOwnerCounters(false)" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white">تصفير المحدد</button>
               <button type="button" onclick="resetOwnerCounters(true)" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white">تصفير الكل</button>
+              <button type="button" onclick="exportBackup()" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white">⬇ تصدير نسخة احتياطية</button>
             </div>
+            <div class="text-[11px] text-slate-500 font-bold">التصفير يطلب رمزك السري ويعرض أعداد ما سيُحذف، ويقترح تصدير نسخة قبل التنفيذ. الملف يُحفظ على جهازك (مجلد التنزيلات).</div>
           </div>
+
+          <div id="ownerLogBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2"></div>
 
           <div id="ownerExamDeleteBox" class="rounded-2xl border border-rose-300 bg-rose-50/40 p-4 space-y-3"></div>
 
@@ -3532,6 +4282,7 @@
       updateSyncBadge(Boolean(db));
       renderOwnerStaffTable();
       renderOwnerExamDelete();
+      renderOwnerLogBox();
       refreshExamsIfStale();
     }
 
@@ -3886,9 +4637,10 @@
             <div class="font-bold text-slate-700">${escapeHtml(x.className)} — ${escapeHtml(x.examTitle || "")} — ${escapeHtml(specLabel(x))} — ${x.mode === "waiting" ? "بالإذن" : "مباشر"}${m.roleType === "owner_master" ? ` — ${escapeHtml(x.ownerName)}` : ""}${x.coOwnerName ? ` + ${escapeHtml(x.coOwnerName)}` : ""}</div>
             ${x.closedReason && x.status === "closed" ? `<div class="text-slate-500">سبب الإغلاق: ${escapeHtml(x.closedReason)}</div>` : ""}
             <div class="font-bold">دخل: ${joined} • سلّم: ${submitted} • المتوسط${secNote ? ` (${escapeHtml(secNote)})` : ""}: ${sessionAvgText(x)}</div>
-            ${ents ? `<div class="flex flex-wrap gap-1">${ents.map((e) => {
+            ${ents ? `<div class="flex flex-wrap gap-1 items-center">${ents.map((e) => {
               const isStale = e.status === "in" && now - Number(e.lastSeenMs || 0) > th && x.status !== "closed" && (x.mode !== "waiting" || x.status === "started");
-              return `<span class="px-2 py-0.5 rounded-full border font-bold ${e.status === "submitted" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : isStale ? "bg-rose-50 border-rose-300 text-rose-700" : "bg-sky-50 border-sky-200 text-sky-800"}">${escapeHtml(e.studentName)}${e.status === "submitted" ? " ✓" : isStale ? " ⚠ انقطاع محتمل" : ""}</span>`;
+              const cf = Number(e.conflicts) || 0;
+              return `<span class="px-2 py-0.5 rounded-full border font-bold ${cf > 0 ? "bg-amber-50 border-amber-400 text-amber-900" : e.status === "submitted" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : isStale ? "bg-rose-50 border-rose-300 text-rose-700" : "bg-sky-50 border-sky-200 text-sky-800"}">${escapeHtml(e.studentName)}${e.status === "submitted" ? " ✓" : isStale ? " ⚠ انقطاع محتمل" : ""}${cf > 0 ? ` ⚠️ حاول جهاز آخر الدخول (${cf})` : ""}</span>${cf > 0 && (ctl || isManagerUser()) ? `<button type="button" onclick="releaseStudentDevice('${escapeAttr(entryId(x.id, e.className, e.studentName))}','${x.id}')" class="px-2 py-0.5 rounded-full bg-amber-500 text-white font-extrabold">تحرير الجهاز</button>` : ""}`;
             }).join("") || '<span class="text-slate-400">لا حاضرين بعد.</span>'}</div>
             ${stale.length ? `<div class="text-rose-700 font-extrabold">تنبيه: ${stale.length} طالب قد يكون انقطع اتصاله (لم تصل نبضة منذ ${Math.round(th / 60000)} دقائق) — لا تُغلق الجلسة قبل التحقق.</div>` : ""}` : `<button type="button" onclick="openSessionAttendeesFor('${x.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-extrabold">عرض الحاضرين</button>`}
             ${ctl ? `<div class="flex flex-wrap gap-1.5">
@@ -3944,13 +4696,162 @@
       }
     }
 
-    async function resetOwnerCounters(all) {
+    /* ---- سجل المالك + نسخة احتياطية + تصفير محمي (لمدير المنصة وحده) ---- */
+    window.ownerLogList = window.ownerLogList || [];
+    function renderOwnerLogBox() {
+      const box = document.getElementById("ownerLogBox");
+      if (!box) return;
+      const log = window.ownerLogList || [];
+      box.innerHTML = `<div class="text-xs font-black text-slate-700">سجل عمليات المالك (يظهر لك وحدك):</div>` + (log.length
+        ? log.slice(0, 10).map((e) => `<div class="text-[11px] px-3 py-1.5 rounded-lg bg-white border border-slate-200">${escapeHtml(e.text)} — <span class="text-slate-500">${escapeHtml(e.by)} · ${new Date(e.at).toLocaleString("ar", { dateStyle: "short", timeStyle: "short" })}</span></div>`).join("")
+        : '<div class="text-[11px] text-slate-400">لا توجد عمليات مسجّلة.</div>');
+    }
+    async function ownerLogWrite(type, text, extra) {
+      if (currentUser?.roleType !== "owner_master") return false;
+      const e = { id: `ol_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, type, text, by: currentUser?.name || "", at: Date.now(), ...(extra || {}) };
+      window.ownerLogList = [e, ...(window.ownerLogList || [])].slice(0, 50);
+      renderOwnerLogBox();
+      if (!db) return false;
+      try { await rootRef().collection("timss_owner_log").doc(e.id).set(e); return true; } catch (err) { noteQuota(err); return false; }
+    }
+    async function verifyMemberPinValue(member, pin) {
+      const enteredHash = await computePinHash(member.id, pin);
+      const enteredRawHash = await computePinHashRaw(member.id, pin);
+      const v = secureVault[member.id];
+      const memberTs = Number(member.pinUpdatedAt || 0), vaultTs = Number(v?.updatedAt || 0);
+      const custom = Boolean(member.pinLockedCustom || v?.pinLockedCustom || memberTs > 0 || vaultTs > 0);
+      const exp = custom ? (v?.pinHash || member.pinHash || "") : (defaultPinHashes[member.id] || v?.pinHash || member.pinHash || "");
+      return Boolean(exp) && (enteredHash === exp || enteredRawHash === exp);
+    }
+    const BACKUP_COLLECTIONS = ["timss_submissions", "timss_parent_surveys", "timss_sessions", "timss_entries", "timss_exams", "timss_rosters"];
+    async function exportBackup(fromReset) {
       if (currentUser?.roleType !== "owner_master") return;
+      if (!db) { showToast("السحابة غير متصلة؛ لا يمكن التصدير الآن", "error"); throw new Error("no-db"); }
+      try {
+        const root = rootRef();
+        const data = {}, counts = {};
+        let total = 0;
+        for (const c of BACKUP_COLLECTIONS) {
+          const qs = await root.collection(c).get();
+          data[c] = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+          counts[c] = data[c].length; total += data[c].length;
+        }
+        const now = new Date();
+        const payload = { app: "TIMSS-MBK", version: 1, exportedAt: now.toISOString(), exportedBy: currentUser?.name || "", counts, data };
+        const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+        const p2 = (n) => String(n).padStart(2, "0");
+        const fname = `timss-backup-${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}-${p2(now.getHours())}${p2(now.getMinutes())}.json`;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = fname;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        window.lastBackupInfo = { fname, counts, total, at: Date.now() };
+        showToast(`تم تصدير النسخة الاحتياطية (${total} وثيقة) إلى مجلد التنزيلات: ${fname}`, "success");
+        if (!fromReset) ownerLogWrite("export", `تصدير نسخة احتياطية (${counts.timss_submissions || 0} عملاً، ${counts.timss_parent_surveys || 0} استبيان وليّ أمر، ${counts.timss_sessions || 0} جلسة)`, { counts });
+        return window.lastBackupInfo;
+      } catch (e) {
+        noteQuota(e);
+        if (e && e.message !== "no-db") showToast("تعذّر تصدير النسخة الاحتياطية", "error");
+        throw e;
+      }
+    }
+    async function countForReset(picked) {
+      const root = rootRef(), out = {};
+      if (picked.includes("submissions") || picked.includes("studentSurveys")) {
+        const subs = await root.collection("timss_submissions").get();
+        out.submissions = subs.size;
+        out.studentSurveys = subs.docs.filter((d) => d.data().surveyCompleted).length;
+      }
+      if (picked.includes("submissions")) { const e = await root.collection("timss_entries").get(); out.entries = e.size; }
+      if (picked.includes("parentSurveys")) { const p = await root.collection("timss_parent_surveys").get(); out.parentSurveys = p.size; }
+      return out;
+    }
+    const RESET_LABELS = { studentLogins: "دخول الطلاب", parentLogins: "دخول أولياء الأمور", staffLogins: "دخول المعلمين واللجنة", submissions: "إجمالي التسليمات", studentSurveys: "استبيانات الطلاب", parentSurveys: "استبيانات أولياء الأمور" };
+    function resetSummaryText(picked, counts) {
+      const parts = [];
+      if (picked.includes("submissions")) parts.push(`${counts.submissions || 0} من أعمال الطلاب و${counts.entries || 0} من سجلات المحاولات`);
+      else if (picked.includes("studentSurveys")) parts.push(`بيانات استبيان ${counts.studentSurveys || 0} من أعمال الطلاب (تُمحى الإجابات وتبقى الأعمال)`);
+      if (picked.includes("parentSurveys")) parts.push(`${counts.parentSurveys || 0} من استبيانات أولياء الأمور`);
+      return parts;
+    }
+    async function resetOwnerCounters(all) {
+      const m = currentMember();
+      if (currentUser?.roleType !== "owner_master" || !m) return;
       const picked = all
         ? ["studentLogins", "parentLogins", "staffLogins", "submissions", "studentSurveys", "parentSurveys"]
         : Array.from(document.querySelectorAll(".resetCounterChk:checked")).map((c) => c.value);
       if (!picked.length) { showToast("اختر عداداً واحداً على الأقل", "error"); return; }
-      if (!confirm("تأكيد التصفير؟ لا يمكن التراجع عن هذه العملية.")) return;
+      let counts = {};
+      if (db) {
+        try { counts = await countForReset(picked); }
+        catch (e) { noteQuota(e); showToast("تعذّر حساب أعداد ما سيُحذف؛ لم يُنفَّذ التصفير", "error"); return; }
+      }
+      showResetModal(picked, counts);
+    }
+    function closeResetModal() { document.getElementById("resetModal")?.remove(); }
+    function showResetModal(picked, counts) {
+      closeResetModal();
+      const del = resetSummaryText(picked, counts);
+      const destructive = Boolean(counts.submissions || counts.entries || counts.parentSurveys || counts.studentSurveys);
+      const el = document.createElement("div");
+      el.id = "resetModal";
+      el.className = "fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4 no-print";
+      el.innerHTML = `
+        <div class="bg-white rounded-3xl shadow-2xl border border-rose-200 w-full max-w-md p-6 space-y-4">
+          <div class="text-lg font-black text-rose-700">تأكيد التصفير</div>
+          <div class="text-xs font-bold text-slate-700 space-y-1.5">
+            <div>العدّادات التي ستُصفَّر: ${picked.map((p) => RESET_LABELS[p]).join("، ")}.</div>
+            ${del.length ? `<div class="text-rose-700">سيُحذف نهائياً من السحابة: ${del.join("، ")}.</div>` : '<div class="text-slate-500">لن تُحذف أي وثائق، العدّادات فقط.</div>'}
+            <div class="text-slate-500">لا يمكن التراجع عن هذه العملية إلا بنسخة احتياطية.</div>
+          </div>
+          <label class="flex items-center gap-2 text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+            <input id="resetExportChk" type="checkbox" ${destructive ? "checked" : ""} /> تصدير نسخة احتياطية على جهازي قبل التنفيذ (موصى به)
+          </label>
+          <div>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1.5">أدخل رمزك السري للمتابعة</label>
+            <input id="resetPinInput" type="password" autocomplete="off" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold" />
+          </div>
+          <div id="resetModalErr" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 text-xs font-bold"></div>
+          <div class="flex gap-2">
+            <button type="button" id="resetConfirmBtn" class="flex-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold py-2.5">تنفيذ التصفير</button>
+            <button type="button" onclick="closeResetModal()" class="px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold">إلغاء</button>
+          </div>
+        </div>`;
+      document.body.appendChild(el);
+      document.getElementById("resetConfirmBtn").onclick = () => confirmResetModal(picked, counts);
+      document.getElementById("resetPinInput").focus();
+    }
+    async function confirmResetModal(picked, counts) {
+      const m = currentMember();
+      const errEl = document.getElementById("resetModalErr");
+      const btn = document.getElementById("resetConfirmBtn");
+      const err = (t) => { errEl.textContent = t; errEl.classList.remove("hidden"); };
+      errEl.classList.add("hidden");
+      if (!m || currentUser?.roleType !== "owner_master") return;
+      const lock = lockRemainingSecs(m.id);
+      if (lock > 0) { err(`تم تعليق المحاولات مؤقتاً. أعد المحاولة بعد ${lock} ثانية.`); return; }
+      const pinEl = document.getElementById("resetPinInput");
+      const pin = pinEl.value.trim();
+      if (!pin) { err("أدخل رمزك السري."); return; }
+      btn.disabled = true;
+      const good = await verifyMemberPinValue(m, pin);
+      if (!good) { noteMemberFail(m.id); pinEl.value = ""; btn.disabled = false; err("الرمز السري غير صحيح."); return; }
+      clearMemberFail(m.id);
+      let exported = false;
+      if (document.getElementById("resetExportChk")?.checked) {
+        try { await exportBackup(true); exported = true; }
+        catch (_) { btn.disabled = false; err("تعذّر تصدير النسخة الاحتياطية، لذلك لم يُنفَّذ التصفير. حاول مجدداً أو ألغِ خيار التصدير."); return; }
+      }
+      btn.textContent = "جارٍ التنفيذ…";
+      const done = await doResetOwnerCounters(picked);
+      closeResetModal();
+      if (done) {
+        const del = resetSummaryText(picked, counts);
+        await ownerLogWrite("reset", `تصفير: ${picked.map((p) => RESET_LABELS[p]).join("، ")}${del.length ? ` — حُذف ${del.join("، ")}` : ""} — ${exported ? "مع تصدير نسخة قبل التنفيذ" : "بدون تصدير نسخة"}`, { picked, counts, exported });
+      }
+    }
+    async function doResetOwnerCounters(picked) {
+      if (currentUser?.roleType !== "owner_master") return false;
       const stats = {};
       ["studentLogins", "parentLogins", "staffLogins"].forEach((k) => { if (picked.includes(k)) stats[k] = 0; });
       if (picked.includes("parentSurveys")) stats.parentSurveys = 0;
@@ -3990,7 +4891,8 @@
             await deleteRefsInBatches(ps.docs.map((d) => d.ref));
           }
         }
-      } catch (e) { noteQuota(e); showToast("تعذّر إكمال التصفير في السحابة", "error"); return; }
+      } catch (e) { noteQuota(e); showToast("تعذّر إكمال التصفير في السحابة", "error"); return false; }
+      if (picked.includes("submissions") || picked.includes("studentSurveys")) { const wm = currentMember(); if (wm) wcClear(wm.id); worksState.dirty = false; worksState.sig = {}; worksState.newestId = ""; worksState.cursor = null; worksState.hasMore = false; worksState.loadedPages = 0; }
       if (picked.includes("submissions")) appState.submissions = [];
       else if (picked.includes("studentSurveys")) appState.submissions.forEach((x) => { x.surveyCompleted = false; x.surveyData = null; });
       if (picked.includes("parentSurveys")) appState.parentSurveys = [];
@@ -4000,7 +4902,8 @@
       });
       saveLocalState();
       showToast("تم التصفير بنجاح", "success");
-      refreshAllUI();
+      try { refreshAllUI(); } catch (_) {}
+      return true;
     }
 
     function mountStaffManagementPanel() {
@@ -4117,6 +5020,7 @@
       }
 
       saveLocalState();
+      const touchedD = appState.staff.find((m) => m.name === name);
       document.getElementById("delegatedStaffNameInput").value = "";
       document.getElementById("delegatedStaffPinInput").value = "";
       showToast("تم حفظ بيانات العضو بنجاح", "success");
@@ -4124,6 +5028,9 @@
       renderStaffManagementPanel();
       renderOwnerStaffTable();
       renderOverviewAndReports();
+      await afterStaffSaved(touchedD, true);
+      renderStaffManagementPanel();
+      renderOwnerStaffTable();
     }
 
     function deleteStaffMemberByRole(id) {
@@ -4147,6 +5054,7 @@
       saveLocalState();
       if (db) {
         rootRef().collection("timss_staff").doc(id).delete().catch(() => {});
+        if (target.loginId) rootRef().collection("timss_meta").doc("lid_" + target.loginId).delete().catch(() => {});
       }
       showToast("تم حذف العضو بنجاح", "success");
       populateStaffDropdown();
@@ -4171,7 +5079,7 @@
         const canDelete = !isSelf && m.roleType !== "owner_master" && (isPrincipal || isMemberInLeadSubject(m, currentUser.roleType));
         return `
           <tr>
-            <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}</td>
+            <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}${idLineHtml(m)}</td>
             <td class="py-3 px-3">${escapeHtml(m.roleTitle)}</td>
             <td class="py-3 px-3">
               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${m.status === "active" ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}">
@@ -4401,7 +5309,12 @@
       document.querySelectorAll(".staff-tab-panel").forEach((el) => el.classList.add("hidden"));
       document.getElementById(tabId)?.classList.remove("hidden");
       setupWorksPeriodControl();
-      if (["tabWorks", "tabAnalytics", "tabSurveys"].includes(tabId) && Date.now() - worksState.loadedAt > 60000) loadWorks(true);
+      if (["tabWorks", "tabAnalytics", "tabSurveys"].includes(tabId)) {
+        const needFull = tabId !== "tabWorks";
+        const widen = needFull && !worksState.full;
+        worksState.full = needFull;
+        if (widen || Date.now() - worksState.loadedAt > 60000) loadWorks(true);
+      }
       if (tabId === "tabSurveys" && !window.parentLoaded) { window.parentLoaded = true; loadParentSurveys(); }
       if (tabId === "tabOverview") refreshStaffPresence();
       if (tabId === "tabSessions") {
@@ -4550,6 +5463,7 @@
         ov.innerHTML = '<div class="bg-white rounded-3xl p-8 max-w-md space-y-3"><div class="text-xl font-extrabold text-slate-900">غرفة انتظار الاختبار</div><div class="text-sm text-slate-600">تم تسجيل حضورك. يرجى الانتظار حتى يأذن المعلم ببدء الاختبار للجميع.</div></div>';
         document.body.appendChild(ov);
       }
+      startStudentHeartbeat({ phases: [{ minutes: 1 }] });
       if (window.waitingPoll) clearInterval(window.waitingPoll);
       window.waitingPoll = setInterval(() => {
         if (!currentUser || currentUser.role !== "student") { clearInterval(window.waitingPoll); ov.remove(); return; }
@@ -4602,7 +5516,13 @@
       const since = periodStartMs(worksState.period === "all" ? "14" : worksState.period);
       const periodSessions = (m ? visibleSessionList(true) : []).filter((s) => Number(s.createdAt || 0) >= since && (filterClass === "ALL" || s.className === filterClass));
       let totalSubs = 0, pctSum = 0, studentSurveysCount = 0;
-      periodSessions.forEach((s) => {
+      if (db && worksState.loadedAt > 0 && !worksState.hasMore) {
+        scopedSubs.forEach((x) => {
+          totalSubs++;
+          pctSum += Number(viewerScore(x).pct) || 0;
+          if (x.surveyCompleted) studentSurveysCount++;
+        });
+      } else periodSessions.forEach((s) => {
         const sm = s.summary || {};
         const n = Number(sm.n) || 0;
         totalSubs += n;
@@ -4725,6 +5645,7 @@
         }
       }
 
+      updateWorksMore();
       const tbody = document.getElementById("submissionsTableBody");
       if (!tbody) return;
       if (scopedSubs.length === 0) {
@@ -5814,6 +6735,7 @@
       }
 
       saveLocalState();
+      const touchedO = appState.staff.find((m) => m.name === name);
       document.getElementById("ownerStaffNameInput").value = "";
       document.getElementById("ownerStaffTitleInput").value = "";
       document.getElementById("ownerStaffPinInput").value = "";
@@ -5822,6 +6744,9 @@
       renderOwnerStaffTable();
       renderStaffManagementPanel();
       renderOverviewAndReports();
+      await afterStaffSaved(touchedO, true);
+      renderOwnerStaffTable();
+      renderStaffManagementPanel();
     }
 
     function deleteStaffMemberById(id) {
@@ -5841,6 +6766,7 @@
       saveLocalState();
       if (db) {
         rootRef().collection("timss_staff").doc(id).delete().catch(() => {});
+        if (target.loginId) rootRef().collection("timss_meta").doc("lid_" + target.loginId).delete().catch(() => {});
       }
       showToast("تم استبعاد العضو من القائمة", "success");
       populateStaffDropdown();
@@ -5852,11 +6778,12 @@
     function renderOwnerStaffTable() {
       const tbody = document.getElementById("ownerStaffTableBody");
       if (!tbody || currentUser?.roleType !== "owner_master") return;
+      renderOwnerIdToolbar(tbody);
       tbody.innerHTML = appState.staff.map((m) => {
         const isActive = m.status === "active";
         return `
           <tr>
-            <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}</td>
+            <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(m.name)}${idLineHtml(m)}</td>
             <td class="py-3 px-3">${escapeHtml(m.roleTitle)}
               ${m.roleType === "owner_master" || m.roleType === "principal" ? "" : `<div class="mt-1 text-[11px] text-slate-500 font-bold">الاختصاص:
                 <select onchange="setMemberSubject('${escapeAttr(m.id)}', this.value)" class="rounded-lg border border-slate-300 px-1.5 py-0.5 bg-white font-bold">
@@ -5931,6 +6858,9 @@
     }
 
     function logoutCurrentUser() {
+      if (outboxInfo.rejected) { outboxInfo.rejected = false; renderOutboxBanner(); }
+      stopStudentTimers();
+      cleanStudentDeviceTraces(currentUser);
       setOfflineHeartbeat();
       if (timerInterval) clearInterval(timerInterval);
       currentUser = null;
@@ -5989,7 +6919,8 @@
       renderOutboxBanner();
       setInterval(() => { try { if (currentUser?.role === "staff") renderSessionsTab(); } catch (_) {} }, 5000);
       setInterval(() => { try { if (currentUser?.role === "staff") visibleSessionList().forEach(maybeAutoCloseSession); } catch (_) {} }, 30000);
-      setInterval(() => { try { flushOutbox(); } catch (_) {} }, 15000);
+      setInterval(() => { try { flushOutbox(); renderOutboxBanner(); } catch (_) {} }, 15000);
+      window.addEventListener("beforeunload", (ev) => { if (loadOutbox().length) { ev.preventDefault(); ev.returnValue = ""; } });
       window.addEventListener("online", () => { try { flushOutbox(); } catch (_) {} });
       flushOutbox();
     });
