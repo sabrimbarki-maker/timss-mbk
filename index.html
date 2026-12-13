@@ -41,6 +41,15 @@
       }
     }
   </style>
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0d6e8c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="TIMSS-MBK" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -6925,5 +6934,28 @@
       flushOutbox();
     });
   </script>
+<script>
+/* PWA — تثبيت منصة TIMSS-MBK كأيقونة على الأجهزة */
+(function () {
+    const online = /^https?:$/.test(location.protocol), standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    let dp = null;
+    function hidden() { try { return localStorage.getItem("timss_pwa_hide") === "1"; } catch (e) { return false; } }
+    window.timssPwaHide = function () { try { localStorage.setItem("timss_pwa_hide", "1"); } catch (e) {} const d = document.getElementById("timss-pwa-pill"); if (d) d.remove(); };
+    window.timssPwaInstall = async function () { if (!dp) return; dp.prompt(); try { await dp.userChoice; } catch (e) {} dp = null; const d = document.getElementById("timss-pwa-pill"); if (d) d.remove(); };
+    function show(ios) {
+        if (standalone() || hidden() || document.getElementById("timss-pwa-pill")) return;
+        const d = document.createElement("div"); d.id = "timss-pwa-pill"; d.className = "no-print";
+        d.style.cssText = "position:fixed;bottom:12px;left:12px;z-index:9999;max-width:calc(100vw - 24px);background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:14px;padding:7px 10px;font-size:12px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(0,0,0,.4)";
+        d.innerHTML = (ios ? '<span>لتثبيت المنصة: اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية»</span>' : '<button onclick="timssPwaInstall()" style="background:#fbbf24;color:#0f172a;border-radius:10px;padding:5px 12px;font-size:12px;font-weight:900">📲 تثبيت المنصة</button>') + ' <button onclick="timssPwaHide()" aria-label="إغلاق" style="color:#94a3b8;font-size:14px;padding:0 4px">✕</button>';
+        document.body.appendChild(d);
+    }
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); dp = e; show(false); });
+    window.addEventListener("appinstalled", () => { const d = document.getElementById("timss-pwa-pill"); if (d) d.remove(); });
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone() && online) setTimeout(() => show(true), 4000);
+    if (online && "serviceWorker" in navigator) {
+        window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").then(r => { try { r.update(); } catch (e) {} }).catch(() => {}); });
+    }
+})();
+</script>
 </body>
 </html>
