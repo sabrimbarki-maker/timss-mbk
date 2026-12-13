@@ -1,0 +1,18 @@
+{
+  "name": "منصة مباركي TIMSS-MBK — منصة التدريب",
+  "short_name": "TIMSS-MBK",
+  "description": "منصة مباركي لتدريب الطلاب على نمط TIMSS",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d6e8c",
+  "theme_color": "#0d6e8c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
