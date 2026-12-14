@@ -1097,7 +1097,7 @@
     <span class="text-slate-500 mx-1">-</span>
     <span class="text-slate-300">أ. صبري مباركي</span>
     <span class="text-slate-500 mx-1">-</span>
-    <span class="text-slate-400">الإصدار <span id="appVersionLabel">١٧</span></span>
+    <span class="text-slate-400">الإصدار <span id="appVersionLabel">١٧.١</span></span>
   </footer>
 
   <script>
@@ -1175,18 +1175,14 @@
       "ثامن ٦": ["نواف بن خالد البلوشي", "وليد بن سعيد الخروصي", "باسل بن راشد الحوسني", "تميم بن محمد العريمي"]
     };
 
-    const INITIAL_CLEAR_PINS = {
-      staff_sabri: "2222",
-      staff_salem: "2222",
-      staff_rashid: "2222",
-      staff_abdullah: "2222"
-    };
+    /* الإصدار ١٧.١: لا رموز افتراضية مكتوبة في الكود؛ السحابة هي المرجع الوحيد للحسابات والرموز */
+    const INITIAL_CLEAR_PINS = {};
+    const WEAK_DEFAULT_PIN = "2222";
+    /* أدوار الحسابات القديمة إن خلت وثيقتها السحابية من الدور (للترحيل فقط) */
+    const LEGACY_ROLES = { staff_salem: "principal", staff_rashid: "lead_math", staff_abdullah: "lead_science" };
 
     const DEFAULT_STAFF = [
       { id: "staff_sabri", name: "الأستاذ صبري مباركي", roleTitle: "مدير المنصة", roleType: "owner_master", pinHash: "", status: "active", pinUpdatedAt: 0, pinLockedCustom: false, recoveryCodeHash: "", delegatedLiveMonitor: false },
-      { id: "staff_salem", name: "الأستاذ سالم الرقمي", roleTitle: "مدير المدرسة", roleType: "principal", pinHash: "", status: "active", pinUpdatedAt: 0, pinLockedCustom: false, recoveryCodeHash: "", delegatedLiveMonitor: false },
-      { id: "staff_rashid", name: "الأستاذ راشد المحروقي", roleTitle: "المعلم الأول للرياضيات", roleType: "lead_math", pinHash: "", status: "active", pinUpdatedAt: 0, pinLockedCustom: false, recoveryCodeHash: "", delegatedLiveMonitor: false },
-      { id: "staff_abdullah", name: "الأستاذ عبدالله الخصيبي", roleTitle: "المعلم الأول للعلوم", roleType: "lead_science", pinHash: "", status: "active", pinUpdatedAt: 0, pinLockedCustom: false, recoveryCodeHash: "", delegatedLiveMonitor: false }
     ];
 
     let defaultPinHashes = {};
@@ -1324,7 +1320,7 @@
         pinLockedCustom: Boolean(member.pinLockedCustom || ts > 0),
         recoveryCodeHash: member.recoveryCodeHash || "",
         delegatedLiveMonitor: member.roleType === "owner_master" ? false : Boolean(member.delegatedLiveMonitor),
-        subject: member.subject === "الرياضيات" || member.subject === "العلوم" ? member.subject : "",
+        subject: cleanSubject(member.subject),
         status: member.roleType === "owner_master" ? "active" : (member.status || "active")
       };
     }
@@ -1350,10 +1346,7 @@
       incoming.forEach((member) => {
         if (!member || !member.name) return;
         const byId = member.id && mergedMap.has(member.id) ? mergedMap.get(member.id) : null;
-        const byName = !byId
-          ? Array.from(mergedMap.values()).find((m) => m.name === member.name)
-          : null;
-        const base = byId || byName;
+        const base = byId; /* الإصدار ١٧.١: لا دمج بالاسم إطلاقاً */
 
         if (base) {
           const isOwner = base.roleType === "owner_master";
@@ -1395,7 +1388,7 @@
             id: safeId,
             name: member.name,
             roleTitle: member.roleTitle || "عضو لجنة",
-            roleType: member.roleType || "staff_member",
+            roleType: member.roleType || LEGACY_ROLES[safeId] || "staff_member",
             subject: member.subject || "",
             pinHash: resolvedHash,
             pinUpdatedAt: finalTs,
@@ -1941,6 +1934,7 @@
     function memberSubject(m) {
       if (!m) return "";
       if (m.subject === "الرياضيات" || m.subject === "العلوم") return m.subject;
+      if (m.subject) return ""; /* اختصاص إضافي (إشراف): ليس قسماً في الاختبارات */
       const t = String(m.roleTitle || "");
       if (m.roleType === "lead_math" || t.includes("رياضيات")) return "الرياضيات";
       if (m.roleType === "lead_science" || t.includes("علوم")) return "العلوم";
@@ -1953,7 +1947,7 @@
 
     function sessionQueries(m, sinceMs) {
       const col = rootRef().collection("timss_sessions");
-      if (isManagerLike(m)) return [["all", col.where("createdAt", ">=", sinceMs)]];
+      if (isManagerLike(m) || isSessionSupervisor(m)) return [["all", col.where("createdAt", ">=", sinceMs)]];
       const lo = (k) => `${k}~${pad13(sinceMs)}`;
       const hi = (k) => `${k}~9999999999999`;
       const qs = [
@@ -4157,7 +4151,7 @@
         return;
       }
 
-      if (newPin.length < 4 || newPin === INITIAL_CLEAR_PINS[member.id]) {
+      if (newPin.length < 4 || newPin === WEAK_DEFAULT_PIN) {
         showToast("اختر رمزاً من ٤ خانات أو أكثر ويختلف عن الرمز الافتراضي", "error");
         return;
       }
@@ -4259,7 +4253,7 @@
         return;
       }
 
-      if (newPin.length < 4 || newPin === INITIAL_CLEAR_PINS[member.id]) {
+      if (newPin.length < 4 || newPin === WEAK_DEFAULT_PIN) {
         showToast("اختر رمزاً من ٤ خانات أو أكثر ويختلف عن الرمز الافتراضي", "error");
         return;
       }
@@ -4301,18 +4295,22 @@
             </div>
           </div>
 
-          <form onsubmit="handleAddOrUpdateStaffMember(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <form onsubmit="handleAddOrUpdateStaffMember(event)" class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div class="sm:col-span-3 lg:col-span-6 text-xs font-extrabold text-slate-700">➕ إضافة عضو جديد <span class="text-slate-400 font-bold">(لتعديل عضو موجود استخدم زر «✏️ تعديل» في الجدول)</span></div>
             <input id="ownerStaffNameInput" type="text" required placeholder="الاسم (مثال: الأستاذ ...)" class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white" />
             <input id="ownerStaffTitleInput" type="text" required placeholder="الصفة (مثال: معلم رياضيات)" class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white" />
             <input id="ownerStaffPinInput" type="password" autocomplete="new-password" required placeholder="الرمز السري الجديد" class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold bg-white" />
+            <select id="ownerStaffRoleInput" class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold bg-white">${roleOptionsHtml("staff_member")}</select>
             <select id="ownerStaffStatusInput" class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-bold bg-white">
               <option value="active">نشط</option>
               <option value="suspended">موقوف</option>
             </select>
             <button type="submit" class="rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold py-2 px-4">
-              حفظ وتشفير الرمز
+              إضافة وتشفير الرمز
             </button>
           </form>
+
+          <div id="ownerSubjectsBox" class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2"></div>
 
           <div class="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 space-y-3">
             <div class="text-sm font-extrabold text-rose-800">تصفير العدادات وبيانات التجريب (لمدير المنصة فقط)</div>
@@ -4353,6 +4351,8 @@
       `;
       updateSyncBadge(Boolean(db));
       renderOwnerStaffTable();
+      renderOwnerSubjectsBox();
+      loadExtraSubjects().then(() => { renderOwnerSubjectsBox(); renderOwnerStaffTable(); });
       renderOwnerExamDelete();
       renderOwnerLogBox();
       refreshExamsIfStale();
@@ -4390,7 +4390,7 @@
 
     function sessionVisibleToMember(s, m) {
       if (!m || !s) return false;
-      if (isManagerLike(m)) return true;
+      if (isManagerLike(m) || isSessionSupervisor(m)) return true;
       if (s.ownerId === m.id || s.coOwnerId === m.id) return true;
       const ls = leadSubject(m);
       if (ls) {
@@ -5065,42 +5065,33 @@
         ? rawTitle
         : (currentUser.roleType === "lead_math" ? "معلم رياضيات" : "معلم علوم");
 
-      const existing = appState.staff.find((m) => m.name === name);
-      if (existing) {
-        if (existing.roleType === "owner_master") {
-          showToast("لا يمكن تعديل حساب مدير المنصة", "error");
-          return;
-        }
-        const pinHash = await computePinHash(existing.id, pin);
-        const nowTs = Date.now();
-        existing.roleTitle = finalRoleTitle;
-        applyCustomPinLock(existing.id, pinHash, nowTs);
-        if (db) {
-          rootRef().collection("timss_staff").doc(existing.id).set(sanitizePublicStaffRecord(existing), { merge: true }).catch(() => {});
-        }
-      } else {
-        const newId = `staff_${Date.now()}`;
-        const pinHash = await computePinHash(newId, pin);
-        const nowTs = Date.now();
-        const newMember = sanitizePublicStaffRecord({
-          id: newId,
-          name,
-          roleTitle: finalRoleTitle,
-          roleType: "staff_member",
-          pinHash,
-          pinUpdatedAt: nowTs,
-          pinLockedCustom: true,
-          status: "active"
-        });
-        appState.staff.push(newMember);
-        applyCustomPinLock(newId, pinHash, nowTs);
-        if (db) {
-          rootRef().collection("timss_staff").doc(newMember.id).set(newMember, { merge: true }).catch(() => {});
-        }
+      if (pin.length < 4 || pin === WEAK_DEFAULT_PIN) { showToast("اختر رمزاً مؤقتاً من ٤ خانات أو أكثر (غير ٢٢٢٢)", "error"); return; }
+      const dupD = findStaffByNameKey(name);
+      if (dupD) {
+        showToast(`يوجد عضو بهذا الاسم (${dupD.name}). لا يمكن إضافة الاسم مرتين؛ راجع مدير المنصة لتعديل بياناته.`, "error");
+        return;
+      }
+      const newId = `staff_${Date.now()}`;
+      const pinHash = await computePinHash(newId, pin);
+      const nowTs = Date.now();
+      const newMember = sanitizePublicStaffRecord({
+        id: newId,
+        name: name.replace(/\s+/g, " "),
+        roleTitle: finalRoleTitle,
+        roleType: "staff_member",
+        pinHash,
+        pinUpdatedAt: nowTs,
+        pinLockedCustom: true,
+        status: "active"
+      });
+      appState.staff.push(newMember);
+      applyCustomPinLock(newId, pinHash, nowTs);
+      if (db) {
+        rootRef().collection("timss_staff").doc(newMember.id).set(newMember, { merge: true }).catch(noteQuota);
       }
 
       saveLocalState();
-      const touchedD = appState.staff.find((m) => m.name === name);
+      const touchedD = appState.staff.find((m) => m.name === name.replace(/\s+/g, " "));
       document.getElementById("delegatedStaffNameInput").value = "";
       document.getElementById("delegatedStaffPinInput").value = "";
       showToast("تم حفظ بيانات العضو بنجاح", "success");
@@ -5128,6 +5119,7 @@
         showToast("يمكنك حذف أعضاء اختصاصك فقط", "error");
         return;
       }
+      if (!window.confirm(`حذف (${target.name}) نهائياً من المنصة؟\nسيُحذف حسابه ومعرّف دخوله ولن يستطيع الدخول بعدها.`)) return;
       appState.staff = appState.staff.filter((m) => m.id !== id);
       delete secureVault[id];
       saveSecureVault();
@@ -5193,6 +5185,9 @@
         { id: "tabChat", label: "💬 التواصل" },
         { id: "tabExams", label: "بنك الاختبارات وإنشاء النماذج" }
       ];
+      if (isSessionSupervisor(currentMember()) && !isManagerLike(currentMember())) {
+        for (let i = tabs.length - 1; i >= 0; i--) if (!SUPERVISOR_TABS.includes(tabs[i].id)) tabs.splice(i, 1);
+      }
       if (["owner_master", "principal"].includes(currentUser?.roleType)) { tabs.push({ id: "tabBans", label: "الطلاب الموقوفون" }); tabs.push({ id: "tabParentCodes", label: "استبيان ولي الأمر" }); }
       if (currentUser?.roleType === "owner_master") {
         tabs.push({ id: "tabOwnerControl", label: "لوحة تحكم مدير المنصة" });
@@ -5387,6 +5382,7 @@
       ensureChatPanel();
       if ((tabId === "tabBans" || tabId === "tabParentCodes") && !isManagerUser()) tabId = "tabOverview";
       if (tabId === "tabSessions" && currentUser?.roleType === "principal") tabId = "tabOverview";
+      if (isSessionSupervisor(currentMember()) && !isManagerLike(currentMember()) && !SUPERVISOR_TABS.includes(tabId)) tabId = "tabOverview";
       if (tabId === "tabOwnerControl" && currentUser?.roleType !== "owner_master") {
         tabId = "tabOverview";
       }
@@ -5654,7 +5650,7 @@
 
         document.getElementById("onlineNowCountPill").textContent = hasFullLiveMonitor
           ? `${onlineStaff.length} عضو متصل • ${activeSessions.length} جلسة نشطة`
-          : (isLead ? "متابعة جلسات اختصاصك" : "متابعة جلساتك الخاصة");
+          : (isLead ? "متابعة جلسات اختصاصك" : (isSessionSupervisor(m) ? `الإشراف على الجلسات • ${activeSessions.length} جلسة نشطة` : "متابعة جلساتك الخاصة"));
         const st = appState.stats || {};
         document.getElementById("statStudentLogins").textContent = String(Math.max(0, Number(st.studentLogins) || 0));
         document.getElementById("statParentLogins").textContent = String(Math.max(0, Number(st.parentLogins) || 0));
@@ -6799,46 +6795,41 @@
       e.preventDefault();
       if (currentUser?.roleType !== "owner_master") return;
 
-      const name = document.getElementById("ownerStaffNameInput").value.trim();
+      const name = document.getElementById("ownerStaffNameInput").value.trim().replace(/\s+/g, " ");
       const roleTitle = document.getElementById("ownerStaffTitleInput").value.trim();
       const pin = document.getElementById("ownerStaffPinInput").value.trim();
       const status = document.getElementById("ownerStaffStatusInput").value;
+      const roleSel = document.getElementById("ownerStaffRoleInput")?.value || "staff_member";
+      const roleType = ASSIGNABLE_ROLES.some((r) => r.v === roleSel) ? roleSel : "staff_member";
       if (!name || !roleTitle || !pin) return;
+      if (pin.length < 4 || pin === WEAK_DEFAULT_PIN) { showToast("اختر رمزاً مؤقتاً من ٤ خانات أو أكثر (غير ٢٢٢٢)", "error"); return; }
 
-      const existing = appState.staff.find((m) => m.name === name);
-      if (existing) {
-        const pinHash = await computePinHash(existing.id, pin);
-        const nowTs = Date.now();
-        existing.roleTitle = roleTitle;
-        existing.status = existing.roleType === "owner_master" ? "active" : status;
-        applyCustomPinLock(existing.id, pinHash, nowTs);
-        if (db) {
-          const safeRec = sanitizePublicStaffRecord(existing);
-          rootRef().collection("timss_staff").doc(existing.id).set(safeRec, { merge: true }).catch(() => {});
-        }
-      } else {
-        const newId = `staff_${Date.now()}`;
-        const pinHash = await computePinHash(newId, pin);
-        const nowTs = Date.now();
-        const newMember = sanitizePublicStaffRecord({ id: newId, name, roleTitle, roleType: "staff_member", pinHash, pinUpdatedAt: nowTs, pinLockedCustom: true, status });
-        appState.staff.push(newMember);
-        applyCustomPinLock(newId, pinHash, nowTs);
-        if (db) {
-          rootRef().collection("timss_staff").doc(newMember.id).set(newMember, { merge: true }).catch(() => {});
-        }
+      const dup = findStaffByNameKey(name);
+      if (dup) {
+        showToast(`يوجد عضو بهذا الاسم (${dup.name}). لتعديل بياناته استخدم زر «✏️ تعديل» في الجدول.`, "error");
+        return;
+      }
+
+      const newId = `staff_${Date.now()}`;
+      const pinHash = await computePinHash(newId, pin);
+      const nowTs = Date.now();
+      const newMember = sanitizePublicStaffRecord({ id: newId, name, roleTitle, roleType, pinHash, pinUpdatedAt: nowTs, pinLockedCustom: true, status });
+      appState.staff.push(newMember);
+      applyCustomPinLock(newId, pinHash, nowTs);
+      if (db) {
+        rootRef().collection("timss_staff").doc(newMember.id).set(newMember, { merge: true }).catch(noteQuota);
       }
 
       saveLocalState();
-      const touchedO = appState.staff.find((m) => m.name === name);
       document.getElementById("ownerStaffNameInput").value = "";
       document.getElementById("ownerStaffTitleInput").value = "";
       document.getElementById("ownerStaffPinInput").value = "";
-      showToast("تم حفظ بيانات العضو وتشفير رمزه السري بنجاح", "success");
+      showToast("تمت إضافة العضو وتشفير رمزه السري بنجاح", "success");
       populateStaffDropdown();
       renderOwnerStaffTable();
       renderStaffManagementPanel();
       renderOverviewAndReports();
-      await afterStaffSaved(touchedO, true);
+      await afterStaffSaved(newMember, true);
       renderOwnerStaffTable();
       renderStaffManagementPanel();
     }
@@ -6854,6 +6845,7 @@
         showToast("لا يمكنك حذف حسابك الشخصي", "error");
         return;
       }
+      if (!window.confirm(`استبعاد (${target.name}) نهائياً من المنصة؟\nسيُحذف حسابه ومعرّف دخوله ولن يستطيع الدخول بعدها.`)) return;
       appState.staff = appState.staff.filter((m) => m.id !== id);
       delete secureVault[id];
       saveSecureVault();
@@ -6882,9 +6874,8 @@
               ${m.roleType === "principal" ? "" : `<div class="mt-1 text-[11px] text-slate-500 font-bold">الاختصاص:
                 <select onchange="setMemberSubject('${escapeAttr(m.id)}', this.value)" class="rounded-lg border border-slate-300 px-1.5 py-0.5 bg-white font-bold">
                   <option value="" ${!m.subject ? "selected" : ""}>تلقائي (${escapeHtml(memberSubject({ ...m, subject: "" }) || "غير محدد")})</option>
-                  <option value="الرياضيات" ${m.subject === "الرياضيات" ? "selected" : ""}>الرياضيات</option>
-                  <option value="العلوم" ${m.subject === "العلوم" ? "selected" : ""}>العلوم</option>
-                </select></div>`}
+                  ${subjectOptionsHtml(m.subject)}
+                </select>${isSessionSupervisor(m) ? ' <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">إشراف على الجلسات</span>' : ""}</div>`}
             </td>
             <td class="py-3 px-3">
               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isActive ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">
@@ -6893,8 +6884,9 @@
             </td>
             <td class="py-3 px-3">
               ${m.roleType === "owner_master"
-                ? '<span class="text-xs text-slate-400">حساب المالك المحمي</span>'
+                ? `<div class="flex flex-wrap items-center gap-1.5"><button type="button" onclick="openStaffEditModal('${escapeAttr(m.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold">✏️ تعديل</button><span class="text-xs text-slate-400">حساب المالك المحمي</span></div>`
                 : `<div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="openStaffEditModal('${escapeAttr(m.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold">✏️ تعديل</button>
                     <button type="button" onclick="toggleMemberSuspendedStatus('${escapeAttr(m.id)}')" class="px-2.5 py-1 rounded-lg ${isActive ? "bg-amber-50 hover:bg-amber-100 text-amber-900" : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800"} text-xs font-bold">
                       ${isActive ? "إيقاف" : "رفع الإيقاف"}
                     </button>
@@ -6915,11 +6907,13 @@
       if (currentUser?.roleType !== "owner_master") return;
       const m = appState.staff.find((x) => x.id === memberId);
       if (!m) return;
-      m.subject = subject === "الرياضيات" || subject === "العلوم" ? subject : "";
+      const sub = cleanSubject(subject);
+      m.subject = (EXAM_SUBJECTS.includes(sub) || extraSubjectsList().includes(sub) || sub === m.subject) ? sub : "";
       saveLocalState();
       if (db) rootRef().collection("timss_staff").doc(memberId).set({ subject: m.subject }, { merge: true }).catch(noteQuota);
       showToast(`تم ضبط اختصاص (${m.name})`, "success");
       renderOwnerStaffTable();
+      renderStaffManagementPanel();
     }
 
     function toggleCalculator() {
@@ -7301,7 +7295,7 @@
     /* =====================================================================
        الإصدار ١٥: الدخول المتأخر • تعذّر التحميل • نقل نسخة الاختبار القديمة • السنة في التذييل
        ===================================================================== */
-    const APP_VERSION = 17;
+    const APP_VERSION = "17.1";
     (function () {
       try {
         const ar = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
@@ -7801,6 +7795,200 @@
         await rootRef().collection("timss_chat").doc(ts + "_sys").set({ ts, system: true, text: "مسح مدير المنصة المحادثة", authorId: chatMe(), deleted: false, pinned: false });
         showToast("تم مسح المحادثة", "success");
       } catch (e) { noteQuota(e); showToast("تعذّر المسح", "error"); }
+    }
+
+    /* =====================================================================
+       الإصدار ١٧.١: إدارة الأعضاء
+       - لا حسابات ولا رموز افتراضية في الكود (عدا حساب مدير المنصة دون رمز)
+       - الدمج برقم الحساب فقط، ومنع الاسم المكرر، وتأكيد قبل الاستبعاد
+       - تعديل الاسم والمسمى والدور (مدير المنصة)، مع تصحيح الاسم في جلساته واختباراته
+       - اختصاصات إضافية قابلة للتعديل، وأصحابها مشرفون على الجلسات
+       ===================================================================== */
+    const EXAM_SUBJECTS = ["الرياضيات", "العلوم"];
+    const DEFAULT_EXTRA_SUBJECTS = ["اللغة الإنجليزية", "تقنية المعلومات", "مصادر التعلم"];
+    const SUPERVISOR_TABS = ["tabOverview", "tabChat"];
+    const ASSIGNABLE_ROLES = [
+      { v: "staff_member", t: "عضو (معلم / مشرف)" },
+      { v: "lead_math", t: "المعلم الأول للرياضيات" },
+      { v: "lead_science", t: "المعلم الأول للعلوم" },
+      { v: "principal", t: "مدير المدرسة" }
+    ];
+    function cleanSubject(v) { return String(v || "").replace(/[<>"'`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40); }
+    function extraSubjectsList() {
+      const l = Array.isArray(window.extraSubjects) ? window.extraSubjects : DEFAULT_EXTRA_SUBJECTS;
+      return l.map(cleanSubject).filter((x) => x && !EXAM_SUBJECTS.includes(x));
+    }
+    function isSessionSupervisor(m) {
+      return Boolean(m) && m.roleType === "staff_member" && Boolean(m.subject) && !EXAM_SUBJECTS.includes(m.subject);
+    }
+    function nameKey(n) {
+      return String(n || "")
+        .replace(/[ً-ْـ]/g, "")
+        .replace(/^\s*(الأستاذة|الاستاذة|الأستاذ|الاستاذ|أ\s*\.|أ\s*\/|ا\s*\/)\s*/u, "")
+        .replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+        .replace(/\s+/g, " ").trim();
+    }
+    function findStaffByNameKey(name, exceptId) {
+      const k = nameKey(name);
+      return k ? appState.staff.find((m) => m.id !== exceptId && nameKey(m.name) === k) || null : null;
+    }
+    function roleOptionsHtml(sel) {
+      return ASSIGNABLE_ROLES.map((r) => `<option value="${r.v}" ${r.v === sel ? "selected" : ""}>${escapeHtml(r.t)}</option>`).join("");
+    }
+    function subjectOptionsHtml(sel) {
+      const list = [...EXAM_SUBJECTS, ...extraSubjectsList()];
+      if (sel && !list.includes(sel)) list.push(sel);
+      return list.map((x) => `<option value="${escapeAttr(x)}" ${x === sel ? "selected" : ""}>${escapeHtml(x)}${EXAM_SUBJECTS.includes(x) ? "" : " (إشراف)"}</option>`).join("");
+    }
+
+    async function loadExtraSubjects() {
+      if (!db) return;
+      try {
+        const d = await rootRef().collection("timss_meta").doc("subjects").get();
+        if (d.exists && Array.isArray((d.data() || {}).extra)) window.extraSubjects = d.data().extra.map(cleanSubject).filter(Boolean);
+      } catch (e) { noteQuota(e); }
+    }
+    function saveExtraSubjects(list) {
+      window.extraSubjects = Array.from(new Set(list.map(cleanSubject).filter((x) => x && !EXAM_SUBJECTS.includes(x))));
+      if (db) rootRef().collection("timss_meta").doc("subjects").set({ extra: window.extraSubjects, updatedAt: Date.now() }, { merge: true }).catch(noteQuota);
+      renderOwnerSubjectsBox();
+      renderOwnerStaffTable();
+    }
+    function addExtraSubject() {
+      if (currentUser?.roleType !== "owner_master") return;
+      const inp = document.getElementById("newExtraSubjectInput");
+      const v = cleanSubject(inp?.value);
+      if (!v) return;
+      if (EXAM_SUBJECTS.includes(v) || extraSubjectsList().includes(v)) { showToast("هذا الاختصاص موجود", "error"); return; }
+      saveExtraSubjects([...extraSubjectsList(), v]);
+      if (inp) inp.value = "";
+      showToast(`أُضيف اختصاص (${v})`, "success");
+    }
+    function removeExtraSubject(v) {
+      if (currentUser?.roleType !== "owner_master") return;
+      const users = appState.staff.filter((m) => m.subject === v).length;
+      if (!window.confirm(`حذف اختصاص (${v}) من القائمة؟${users ? `\nيبقى (${users}) عضو على هذا الاختصاص حتى تغيّره له.` : ""}`)) return;
+      saveExtraSubjects(extraSubjectsList().filter((x) => x !== v));
+    }
+    function renderOwnerSubjectsBox() {
+      const box = document.getElementById("ownerSubjectsBox");
+      if (!box || currentUser?.roleType !== "owner_master") return;
+      const chip = (x, fixed) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold ${fixed ? "bg-slate-200 text-slate-800" : "bg-indigo-100 text-indigo-900"}">${escapeHtml(x)}${fixed ? " 🔒" : ` <button type="button" onclick="removeExtraSubject('${escapeAttr(x)}')" class="text-rose-700 hover:text-rose-900" title="حذف">✕</button>`}</span>`;
+      box.innerHTML = `
+        <div class="text-sm font-extrabold text-indigo-900">الاختصاصات</div>
+        <div class="flex flex-wrap gap-1.5">${EXAM_SUBJECTS.map((x) => chip(x, true)).join("")}${extraSubjectsList().map((x) => chip(x, false)).join("")}</div>
+        <div class="flex flex-wrap gap-2">
+          <input id="newExtraSubjectInput" type="text" maxlength="40" placeholder="اختصاص جديد (مثال: اللغة العربية)" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white" />
+          <button type="button" onclick="addExtraSubject()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">إضافة اختصاص</button>
+        </div>
+        <div class="text-[11px] text-slate-500 font-bold">🔒 الرياضيات والعلوم قسما اختبارات TIMSS. أصحاب الاختصاصات الأخرى «مشرفون»: يتابعون كل الجلسات النشطة ويشاركون في «التواصل»، دون إنشاء جلسات أو اختبارات ودون الاطلاع على أعمال الطلاب ودرجاتهم.</div>`;
+    }
+
+    function openStaffEditModal(id) {
+      if (currentUser?.roleType !== "owner_master") return;
+      const m = appState.staff.find((x) => x.id === id);
+      if (!m) return;
+      document.getElementById("staffEditModal")?.remove();
+      const isOwner = m.roleType === "owner_master";
+      const wrap = document.createElement("div");
+      wrap.id = "staffEditModal";
+      wrap.className = "fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4 no-print";
+      wrap.innerHTML = `
+        <div class="bg-white rounded-3xl shadow-xl w-full max-w-md p-6 space-y-3" dir="rtl">
+          <h3 class="text-lg font-extrabold text-slate-900">✏️ تعديل بيانات العضو</h3>
+          <label class="block text-xs font-extrabold text-slate-700">الاسم
+            <input id="staffEditName" type="text" value="${escapeAttr(m.name)}" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold" /></label>
+          <label class="block text-xs font-extrabold text-slate-700">المسمى (الصفة)
+            <input id="staffEditTitle" type="text" value="${escapeAttr(m.roleTitle || "")}" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
+          ${isOwner ? "" : `<label class="block text-xs font-extrabold text-slate-700">الدور في المنصة
+            <select id="staffEditRole" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${roleOptionsHtml(m.roleType)}</select></label>`}
+          <p class="text-[11px] text-slate-500 font-bold">يبقى للعضو نفس الحساب والمعرّف والرمز السري وكل أعماله. يُصحَّح الاسم أيضاً في جلساته واختباراته؛ أما رسائل «التواصل» والسجلات فتبقى كما كُتبت.</p>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="saveStaffEdit('${escapeAttr(m.id)}')" class="flex-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold py-2">حفظ</button>
+            <button type="button" onclick="document.getElementById('staffEditModal')?.remove()" class="flex-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-extrabold py-2">إلغاء</button>
+          </div>
+        </div>`;
+      document.body.appendChild(wrap);
+      document.getElementById("staffEditName")?.focus();
+    }
+
+    async function saveStaffEdit(id) {
+      if (currentUser?.roleType !== "owner_master") return;
+      const m = appState.staff.find((x) => x.id === id);
+      if (!m) return;
+      const name = String(document.getElementById("staffEditName")?.value || "").trim().replace(/\s+/g, " ");
+      const title = String(document.getElementById("staffEditTitle")?.value || "").trim();
+      const roleSel = document.getElementById("staffEditRole")?.value;
+      if (!name || !title) { showToast("الاسم والمسمى مطلوبان", "error"); return; }
+      const dup = findStaffByNameKey(name, id);
+      if (dup) { showToast(`يوجد عضو آخر بهذا الاسم (${dup.name})`, "error"); return; }
+      const oldName = m.name;
+      const changes = { name, roleTitle: title };
+      if (m.roleType !== "owner_master" && roleSel && ASSIGNABLE_ROLES.some((r) => r.v === roleSel)) changes.roleType = roleSel;
+      if (changes.name === m.name && changes.roleTitle === m.roleTitle && (!changes.roleType || changes.roleType === m.roleType)) {
+        document.getElementById("staffEditModal")?.remove();
+        return;
+      }
+      Object.assign(m, changes);
+      saveLocalState();
+      if (db) {
+        try { await rootRef().collection("timss_staff").doc(id).set(changes, { merge: true }); }
+        catch (e) { noteQuota(e); showToast("تعذّر الحفظ في السحابة، تحقق من الاتصال وأعد المحاولة", "error"); return; }
+      }
+      if (currentUser.id === id) { currentUser.name = name; currentUser.roleTitle = title; try { persistStaffSessionSnapshot(currentUser); syncHeaderUserChip(currentUser); } catch (_) {} }
+      document.getElementById("staffEditModal")?.remove();
+      showToast("تم تعديل بيانات العضو", "success");
+      populateStaffDropdown();
+      renderOwnerStaffTable();
+      renderStaffManagementPanel();
+      renderOverviewAndReports();
+      if (oldName !== name) {
+        const n = await propagateStaffRename(id, oldName, name);
+        if (n) showToast(`صُحِّح الاسم في ${n} من الجلسات والاختبارات`, "info");
+      }
+    }
+
+    async function propagateStaffRename(id, oldName, newName) {
+      let count = 0;
+      const swapAuthor = (a) => String(a || "").split(" + ").map((p) => (p === oldName ? newName : p)).join(" + ");
+      Object.values(appState.sessions || {}).forEach((x) => {
+        if (x.ownerId === id) x.ownerName = newName;
+        if (x.coOwnerId === id) x.coOwnerName = newName;
+      });
+      (appState.exams || []).forEach((x) => {
+        if (x.authorId === id && x.author === oldName) x.author = newName;
+        if (Array.isArray(x.authorIds) && x.authorIds.includes(id)) {
+          x.author = swapAuthor(x.author);
+          x.parts = (x.parts || []).map((p) => (p.authorId === id ? { ...p, authorName: newName } : p));
+        }
+      });
+      saveLocalState();
+      if (!db) return 0;
+      try {
+        const ses = rootRef().collection("timss_sessions");
+        const exs = rootRef().collection("timss_exams");
+        const [a, b, c, d] = await Promise.all([
+          ses.where("ownerId", "==", id).get(),
+          ses.where("coOwnerId", "==", id).get(),
+          exs.where("authorId", "==", id).get(),
+          exs.where("authorIds", "array-contains", id).get()
+        ]);
+        const jobs = [];
+        a.forEach((doc) => jobs.push(doc.ref.update({ ownerName: newName })));
+        b.forEach((doc) => jobs.push(doc.ref.update({ coOwnerName: newName })));
+        c.forEach((doc) => { if ((doc.data() || {}).author === oldName) jobs.push(doc.ref.update({ author: newName })); });
+        d.forEach((doc) => {
+          const x = doc.data() || {};
+          jobs.push(doc.ref.update({
+            author: swapAuthor(x.author),
+            parts: (x.parts || []).map((p) => (p.authorId === id ? { ...p, authorName: newName } : p))
+          }));
+        });
+        const res = await Promise.allSettled(jobs);
+        count = res.filter((r) => r.status === "fulfilled").length;
+        if (res.some((r) => r.status === "rejected")) showToast("تعذّر تصحيح الاسم في بعض الجلسات أو الاختبارات", "error");
+      } catch (e) { noteQuota(e); showToast("تعذّر تصحيح الاسم في الجلسات والاختبارات السابقة", "error"); }
+      return count;
     }
   </script>
   <script>
