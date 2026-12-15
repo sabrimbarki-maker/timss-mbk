@@ -9469,9 +9469,12 @@
         /* ١) حساب منقول: دخول مباشر */
         if (info.av > 0) {
           try {
-            await fbAuth().signInWithEmailAndPassword(authEmail("staff", memberId, info.av), await authPw("staff", memberId, info.av, pin));
+            const c1 = await fbAuth().signInWithEmailAndPassword(authEmail("staff", memberId, info.av), await authPw("staff", memberId, info.av, pin));
+            try { await c1.user.getIdToken(); } catch (_) {}
+            await new Promise((r) => setTimeout(r, 600));
             return await authAfterSignIn(memberId, typedId, remember, {});
           } catch (er) {
+            console.warn("[TIMSS auth] signIn", authErrCode(er));
             if (!isBadCred(er)) { showErr(/too-many/.test(authErrCode(er)) ? "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة." : "تعذّر الاتصال بخدمة الدخول، تحقق من الاتصال."); return; }
             if (!info.pend) { noteMemberFail(memberId); noteDeviceFail(); pinEl.value = ""; showErr(generic); return; }
           }
@@ -9481,6 +9484,7 @@
         const pr = await authProofs(memberId, pin);
         const pc = await authPrecheck(memberId, pr);
         if (pc.net) { showErr("تعذّر الاتصال بالمنصة، تحقق من الاتصال وأعد المحاولة."); return; }
+        console.warn("[TIMSS auth] precheck", JSON.stringify({ ok: pc.ok, unknown: pc.unknown, net: pc.net }));
         if (!pc.ok && !pc.unknown) { noteMemberFail(memberId); noteDeviceFail(); pinEl.value = ""; showErr(generic); return; }
         const nv = Number(info.av || 0) + 1;
         const email = authEmail("staff", memberId, nv);
@@ -9488,6 +9492,7 @@
         let cred = null, created = false;
         try { cred = await fbAuth().createUserWithEmailAndPassword(email, pw); created = true; }
         catch (er) {
+          console.warn("[TIMSS auth] create", authErrCode(er));
           if (/email-already-in-use/.test(authErrCode(er))) {
             try { cred = await fbAuth().signInWithEmailAndPassword(email, pw); }
             catch (er2) { noteMemberFail(memberId); noteDeviceFail(); pinEl.value = ""; showErr(generic); return; }
@@ -9495,6 +9500,9 @@
           else { showErr("تعذّر الاتصال بخدمة الدخول، تحقق من الاتصال."); return; }
         }
         const uid = cred.user.uid;
+        /* ننتظر حتى تصل هوية الدخول الجديدة إلى قاعدة البيانات قبل الكتابة */
+        try { await cred.user.getIdToken(); } catch (_) {}
+        await new Promise((r) => setTimeout(r, 900));
         const tryClaim = async (proofs) => {
           const b = db.batch();
           b.set(rootRef().collection("timss_claims").doc(uid), { kind: "staff", id: memberId, v: nv, ...proofs, at: Date.now() });
@@ -9506,8 +9514,15 @@
         const order = pc.unknown ? ["pin", "rec"] : (pc.pinOk ? ["pin"] : ["rec"]);
         let used = "", lastErr = null;
         for (const k of order) {
-          try { await tryClaim(k === "pin" ? { pA: pr.pA, pB: pr.pB } : { rA: pr.rA, rB: pr.rB }); used = k; break; }
-          catch (er) { lastErr = er; if (!isDenied(er)) break; }
+          for (let attempt = 0; attempt < 2 && !used; attempt++) {
+            try { await tryClaim(k === "pin" ? { pA: pr.pA, pB: pr.pB } : { rA: pr.rA, rB: pr.rB }); used = k; }
+            catch (er) {
+              lastErr = er; console.warn("[TIMSS auth] claim", k, attempt, er && (er.code || er.message));
+              if (!isDenied(er)) break;
+              if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+            }
+          }
+          if (used || (lastErr && !isDenied(lastErr))) break;
         }
         if (!used) {
           if (created) { try { await cred.user.delete(); } catch (_) {} }
