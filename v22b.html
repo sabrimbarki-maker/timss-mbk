@@ -8035,7 +8035,7 @@
       await Promise.all(rows.map(async ([, c]) => { counts[c.cls] = await countParentSurveys(c.cls); }));
       panel.innerHTML = `<div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
         <h3 class="text-lg font-extrabold text-slate-900">👨‍👩‍👦 استبيان ولي الأمر</h3>
-        <p class="text-xs font-bold text-slate-500">اختر الفصل وولّد رمزاً، ثم أرسله لأولياء أمور ذلك الفصل. يكتب ولي الأمر الرمز ثم اسم والد الطالب، ولا تظهر له أي قائمة أسماء.</p>
+        <p class="text-xs font-bold text-slate-500">${AUTH_ON() ? "افتح الاستبيان للفصل. يدخل ولي الأمر بمعرّف الطالب ورمز ولي الأمر من بطاقة ابنه." : "اختر الفصل وولّد رمزاً، ثم أرسله لأولياء أمور ذلك الفصل. يكتب ولي الأمر الرمز ثم اسم والد الطالب، ولا تظهر له أي قائمة أسماء."}</p>
         <div class="flex flex-wrap gap-2 items-center">
           <select id="parentCodeClass" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("")}</select>
           <button type="button" onclick="createParentCode()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold">توليد رمز للفصل</button>
@@ -9759,14 +9759,24 @@
       throw new Error("no-sid");
     }
 
-    /* توليد معرّفات لطلاب الشعبة الذين ليس لهم معرّف ثم طباعة بطاقاتهم */
+    /* بطاقات الطلاب (مقروءة للموظفين فقط): timss_cards/{sid} = { code, codeExp, pcode } */
+    async function stuLoadCards(sids) {
+      const out = {};
+      await Promise.all(sids.map(async (sid) => {
+        try { const d = await rootRef().collection("timss_cards").doc(sid).get(); out[sid] = d.exists ? d.data() : {}; } catch (e) { noteQuota(e); out[sid] = {}; }
+      }));
+      return out;
+    }
+
+    /* توليد معرّفات لطلاب الشعبة الذين ليس لهم معرّف */
     async function stuGenerateClass(cls) {
       if (!canManageStudentIds() || !db) return;
       await stuLoadAll(true);
       const names = (appState.rosters[cls] || []).filter((n) => !stuByName(cls, n));
-      if (!names.length) { showToast("كل طلاب هذه الشعبة لديهم معرّفات. لإعادة طباعة بطاقة استعمل زر «بطاقة جديدة».", "info"); return; }
-      if (!confirm(`توليد معرّفات وبطاقات لـ ${toArabicDigits(names.length)} طالباً في شعبة ${cls}؟`)) return;
-      const used = new Set(), cards = [];
+      if (!names.length) { showToast("كل طلاب هذه الشعبة لديهم معرّفات.", "info"); return; }
+      if (!confirm(`توليد معرّفات لـ ${toArabicDigits(names.length)} طالباً في شعبة ${cls}؟`)) return;
+      const used = new Set();
+      let made = 0;
       const exp = Date.now() + CARD_CODE_DAYS * 86400000;
       try {
         for (const name of names) {
@@ -9778,38 +9788,45 @@
           b.set(rootRef().collection("timss_sidx").doc(sid), { av: 0, pend: true, pav: 0, ppend: true });
           b.set(rootRef().collection("timss_secrets").doc("st_" + sid), { tempH: await tmpProof(sid, code), tempExp: exp, at: Date.now() });
           b.set(rootRef().collection("timss_secrets").doc("pa_" + sid), { parH: await parProof(sid, pcode), at: Date.now() });
+          b.set(rootRef().collection("timss_cards").doc(sid), { code, codeExp: exp, pcode, at: Date.now() });
           await b.commit();
           STU.list[sid] = rec;
-          cards.push({ sid, name, cls, code, pcode, exp });
+          made++;
         }
       } catch (e) {
         noteQuota(e);
-        showToast(`تعذّر إكمال التوليد (تم ${toArabicDigits(cards.length)} من ${toArabicDigits(names.length)}). أعد المحاولة لإكمال البقية.`, "error");
+        showToast(`تعذّر إكمال التوليد (تم ${toArabicDigits(made)} من ${toArabicDigits(names.length)}). أعد المحاولة لإكمال البقية.`, "error");
       }
-      if (cards.length) {
-        stuLog(`توليد معرّفات وبطاقات لـ ${cards.length} طالباً — شعبة ${cls}`);
-        stuPrintCards(cards);
+      if (made) {
+        stuLog(`توليد معرّفات لـ ${made} طالباً — شعبة ${cls}`);
+        showToast(`تم توليد ${toArabicDigits(made)} معرّفاً. اضغط «طباعة بطاقات الشعبة» متى شئت.`, "success");
       }
       renderStudentIdsTab();
     }
 
-    /* بطاقة جديدة لطالب: رمز مؤقت جديد للدخول + رمز ولي أمر جديد (يُلغى السابق) */
+    /* بطاقة جديدة: رمز مؤقت جديد للدخول الأول فقط (رمز ولي الأمر لا يتغير) */
     async function stuReissueCard(sid) {
       if (!canManageStudentIds() || !db) return;
       const s = STU.list[sid]; if (!s) return;
-      if (!confirm(`إصدار بطاقة جديدة للطالب ${s.name}؟\nيُلغى رمز ولي الأمر السابق. رمز الطالب الحالي يبقى صالحاً.`)) return;
-      const code = rnd6(), pcode = rnd6(), exp = Date.now() + CARD_CODE_DAYS * 86400000;
+      if (!confirm(`إصدار رمز مؤقت جديد لبطاقة الطالب ${s.name}؟\nيُلغى الرمز المؤقت السابق. رمز ولي الأمر لا يتغير.`)) return;
+      const win = stuOpenPrintWin();
+      const code = rnd6(), exp = Date.now() + CARD_CODE_DAYS * 86400000;
+      const cur = (await stuLoadCards([sid]))[sid] || {};
+      const pcode = cur.pcode || rnd6();
       try {
         const b = db.batch();
         b.set(rootRef().collection("timss_secrets").doc("st_" + sid), { tempH: await tmpProof(sid, code), tempExp: exp, at: Date.now() });
-        b.set(rootRef().collection("timss_secrets").doc("pa_" + sid), { parH: await parProof(sid, pcode), at: Date.now() });
-        b.set(rootRef().collection("timss_sidx").doc(sid), { pend: true, ppend: true }, { merge: true });
-        b.set(rootRef().collection("timss_students").doc(sid), { parentUid: "" }, { merge: true });
+        b.set(rootRef().collection("timss_sidx").doc(sid), { pend: true }, { merge: true });
+        if (!cur.pcode) {
+          b.set(rootRef().collection("timss_secrets").doc("pa_" + sid), { parH: await parProof(sid, pcode), at: Date.now() });
+          b.set(rootRef().collection("timss_sidx").doc(sid), { ppend: true }, { merge: true });
+        }
+        b.set(rootRef().collection("timss_cards").doc(sid), { code, codeExp: exp, pcode, at: Date.now() }, { merge: true });
         await b.commit();
-      } catch (e) { noteQuota(e); showToast("تعذّر إصدار البطاقة، أعد المحاولة.", "error"); return; }
+      } catch (e) { noteQuota(e); if (win) win.close(); showToast("تعذّر إصدار البطاقة، أعد المحاولة.", "error"); return; }
       stuLog(`بطاقة جديدة للطالب ${s.name} (${s.className})`);
-      stuPrintCards([{ sid, name: s.name, cls: s.className, code, pcode, exp }]);
-      renderStudentIdsTab();
+      await renderStudentIdsTab();
+      stuPrintInto(win, [sid]);
     }
 
     /* رمز مؤقت عند النسيان: ٤ أرقام، ١٥ دقيقة، مرة واحدة */
@@ -9821,6 +9838,7 @@
         const b = db.batch();
         b.set(rootRef().collection("timss_secrets").doc("st_" + sid), { tempH: await tmpProof(sid, code), tempExp: exp, at: Date.now() });
         b.set(rootRef().collection("timss_sidx").doc(sid), { pend: true }, { merge: true });
+        if (!s.authUid) b.set(rootRef().collection("timss_cards").doc(sid), { code: "", codeExp: 0 }, { merge: true });
         await b.commit();
       } catch (e) { noteQuota(e); showToast("تعذّر إصدار الرمز، أعد المحاولة.", "error"); return; }
       stuLog(`رمز مؤقت للطالب ${s.name} (${s.className})`);
@@ -9837,22 +9855,42 @@
       renderStudentIdsTab();
     }
 
-    function stuPrintCards(cards) {
+    function stuOpenPrintWin() {
       const win = window.open("", "_blank");
-      if (!win) { showToast("اسمح بالنوافذ المنبثقة لطباعة البطاقات", "error"); return; }
+      if (!win) { showToast("اسمح بالنوافذ المنبثقة لهذا الموقع لطباعة البطاقات", "error"); return null; }
+      try { win.document.write('<p dir="rtl" style="font-family:Tahoma;padding:20px">جارٍ تجهيز البطاقات...</p>'); } catch (_) {}
+      return win;
+    }
+    /* طباعة البطاقات: تُفتح النافذة فور الضغط ثم تُملأ */
+    async function stuPrintClass(cls) {
+      const win = stuOpenPrintWin(); if (!win) return;
+      await stuLoadAll(true);
+      const sids = stuOfClass(cls).sort((a, b) => (appState.rosters[cls] || []).indexOf(a.name) - (appState.rosters[cls] || []).indexOf(b.name)).map((s) => s.sid);
+      if (!sids.length) { win.close(); showToast("لا توجد معرّفات في هذه الشعبة بعد.", "info"); return; }
+      stuPrintInto(win, sids);
+    }
+    function stuPrintOne(sid) { const win = stuOpenPrintWin(); if (win) stuPrintInto(win, [sid]); }
+    async function stuPrintInto(win, sids) {
+      if (!win) return;
+      const cards = await stuLoadCards(sids);
       const d = (t) => new Date(t).toLocaleDateString("ar-OM");
-      const card = (c) => `<div class="card">
-        <div class="hd"><b>منصة مباركي TIMSS-MBK</b><span>${escapeHtml(c.cls)}</span></div>
-        <div class="nm">${escapeHtml(c.name)}</div>
-        <div class="row"><span>معرّف الطالب</span><b dir="ltr">${c.sid}</b></div>
-        <div class="row"><span>الرمز المؤقت (للدخول الأول)</span><b dir="ltr">${c.code}</b></div>
-        <div class="note">صالح حتى ${d(c.exp)}. ادخل «بوابة الطالب» بالمعرّف والرمز المؤقت، ثم اختر رمزك الخاص (٤ أرقام على الأقل) ولا تُطلع عليه أحداً.</div>
-        <div class="cut"></div>
-        <div class="row par"><span>رمز ولي الأمر</span><b dir="ltr">${c.pcode}</b></div>
-        <div class="note">لولي الأمر: «ركن ولي الأمر» ← معرّف الطالب + رمز ولي الأمر (للاستبيان فقط).</div>
-      </div>`;
-      win.document.open();
-      win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بطاقات الطلاب</title>
+      const one = (sid) => {
+        const s = STU.list[sid] || {}; const c = cards[sid] || {};
+        let stu;
+        if (s.authUid) stu = `<div class="row"><span>رمز الدخول</span><i>دخل الطالب واختار رمزه الخاص</i></div>`;
+        else if (c.code && Number(c.codeExp || 0) > Date.now()) stu = `<div class="row"><span>الرمز المؤقت (للدخول الأول)</span><b dir="ltr">${c.code}</b></div><div class="note">صالح حتى ${d(c.codeExp)}. ادخل «بوابة الطالب» بالمعرّف والرمز المؤقت، ثم اختر رمزك الخاص (٤ أرقام على الأقل) ولا تُطلع عليه أحداً.</div>`;
+        else stu = `<div class="row"><span>الرمز المؤقت</span><i>غير صالح — اطلب من معلمك بطاقة جديدة</i></div>`;
+        return `<div class="card">
+          <div class="hd"><b>منصة مباركي TIMSS-MBK</b><span>${escapeHtml(s.className || "")}</span></div>
+          <div class="nm">${escapeHtml(s.name || "")}</div>
+          <div class="row"><span>معرّف الطالب</span><b dir="ltr">${sid}</b></div>
+          ${stu}
+          <div class="cut"></div>
+          <div class="row par"><span>رمز ولي الأمر</span>${c.pcode ? `<b dir="ltr">${c.pcode}</b>` : "<i>غير متوفر</i>"}</div>
+          <div class="note">لولي الأمر: «ركن ولي الأمر» ← معرّف الطالب + رمز ولي الأمر (للاستبيان فقط).</div>
+        </div>`;
+      };
+      const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بطاقات الطلاب</title>
         <style>
           @page{size:A4;margin:10mm}
           body{font-family:Cairo,Tahoma,sans-serif;margin:0;color:#0f172a}
@@ -9861,14 +9899,15 @@
           .hd{display:flex;justify-content:space-between;border-bottom:1px solid #cbd5e1;padding-bottom:2mm;margin-bottom:2mm}
           .hd b{color:#065f46}
           .nm{font-size:14px;font-weight:800;margin-bottom:2mm}
-          .row{display:flex;justify-content:space-between;align-items:center;margin:1.5mm 0}
+          .row{display:flex;justify-content:space-between;align-items:center;margin:1.5mm 0;gap:3mm}
           .row b{font-family:monospace;font-size:18px;letter-spacing:3px;border:1px solid #0f172a;border-radius:6px;padding:0 3mm}
+          .row i{font-style:normal;font-weight:700;color:#475569}
           .row.par b{border-color:#b45309;color:#92400e}
           .note{font-size:10px;color:#475569}
           .cut{border-top:1px dotted #94a3b8;margin:2mm 0}
-        </style></head><body><div class="grid">${cards.map(card).join("")}</div>
-        <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
-      win.document.close();
+        </style></head><body><div class="grid">${sids.map(one).join("")}</div>
+        <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;
+      try { win.document.open(); win.document.write(html); win.document.close(); } catch (_) {}
     }
 
     async function stuToggleDelegate(memberId) {
@@ -9902,12 +9941,15 @@
       const manage = canManageStudentIds();
       const names = appState.rosters[cls] || [];
       const now = Date.now();
+      const cardInfo = await stuLoadCards(stuOfClass(cls).map((s) => s.sid));
       const rows = names.map((n) => {
         const s = stuByName(cls, n);
         let st = '<span class="text-slate-400">بلا معرّف</span>';
         if (s) st = s.authUid ? (s.mustChange ? '<span class="text-amber-700">دخل — لم يختر رمزه بعد</span>' : '<span class="text-emerald-700">✓ يدخل برمزه</span>') : '<span class="text-sky-700">لم يدخل بعد (بطاقة)</span>';
-        const par = s ? (s.parentUid ? '<span class="text-emerald-700">✓ سجّل</span>' : '<span class="text-slate-400">—</span>') : "";
+        const pc = s ? (cardInfo[s.sid] || {}).pcode : "";
+        const par = s ? `${pc ? `<span dir="ltr" class="font-mono text-amber-800">${pc}</span>` : '<span class="text-slate-400">—</span>'} ${s.parentUid ? '<span class="text-emerald-700">✓ سجّل</span>' : ""}` : "";
         const acts = s ? [
+          `<button type="button" onclick="stuPrintOne('${s.sid}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-extrabold">🖨️ بطاقة</button>`,
           canTempCodeFor(cls) ? `<button type="button" onclick="stuTempCode('${s.sid}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold">رمز مؤقت</button>` : "",
           manage ? `<button type="button" onclick="stuReissueCard('${s.sid}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-extrabold">بطاقة جديدة</button>` : ""
         ].join(" ") : "";
@@ -9921,13 +9963,14 @@
           <h3 class="text-lg font-extrabold text-slate-900">🪪 معرّفات الطلاب</h3>
           <button type="button" onclick="renderStudentIdsTab(true)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">تحديث</button>
         </div>
-        <p class="text-xs font-bold text-slate-500 leading-relaxed">يدخل كل طالب بمعرّفه ورمزه، ثم يكتب رمز الجلسة. البطاقة فيها رمز مؤقت للدخول الأول (صالح ${toArabicDigits(CARD_CODE_DAYS)} يوماً) ورمز ولي الأمر. عند النسيان: «رمز مؤقت» (${toArabicDigits(TEMP_CODE_MIN)} دقيقة، مرة واحدة).</p>
+        <p class="text-xs font-bold text-slate-500 leading-relaxed">يدخل كل طالب بمعرّفه ورمزه، ثم يكتب رمز الجلسة. البطاقة فيها رمز مؤقت للدخول الأول (صالح ${toArabicDigits(CARD_CODE_DAYS)} يوماً) ورمز ولي الأمر، وتُطبع متى شئت. عند نسيان الطالب رمزه: «رمز مؤقت» (${toArabicDigits(TEMP_CODE_MIN)} دقيقة، مرة واحدة). «بطاقة جديدة» عند انتهاء صلاحية الرمز المؤقت قبل أول دخول.</p>
         <div class="flex flex-wrap gap-2 items-center">
           <select onchange="stuTabClass=this.value; renderStudentIdsTab()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">${classes.map((c) => `<option value="${escapeAttr(c)}" ${c === cls ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}</select>
-          ${manage && cls ? `<button type="button" onclick="stuGenerateClass('${escapeAttr(cls)}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold">توليد المعرّفات وطباعة البطاقات${missing ? ` (${toArabicDigits(missing)})` : ""}</button>` : ""}
+          ${manage && cls && missing ? `<button type="button" onclick="stuGenerateClass('${escapeAttr(cls)}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold">توليد المعرّفات (${toArabicDigits(missing)})</button>` : ""}
+          ${cls && stuOfClass(cls).length ? `<button type="button" onclick="stuPrintClass('${escapeAttr(cls)}')" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold">🖨️ طباعة بطاقات الشعبة</button>` : ""}
         </div>
         ${!names.length ? '<div class="text-sm text-slate-400 font-bold">لا توجد أسماء في هذه الشعبة. أضفها من «إدارة الشُعب والطلاب».</div>' : `
-        <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-slate-500"><th class="text-right py-2 px-2">الطالب</th><th class="text-right py-2 px-2">المعرّف</th><th class="text-right py-2 px-2">الحالة</th><th class="text-right py-2 px-2">ولي الأمر</th><th class="text-right py-2 px-2"></th></tr></thead><tbody>${rows}</tbody></table></div>`}
+        <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-slate-500"><th class="text-right py-2 px-2">الطالب</th><th class="text-right py-2 px-2">المعرّف</th><th class="text-right py-2 px-2">الحالة</th><th class="text-right py-2 px-2">رمز ولي الأمر</th><th class="text-right py-2 px-2"></th></tr></thead><tbody>${rows}</tbody></table></div>`}
       </div>
       ${isOwner ? `<div class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-3">
         <h3 class="text-base font-extrabold text-slate-900">المفوَّضون بتوليد المعرّفات وطباعة البطاقات</h3>
